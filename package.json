@@ -1,0 +1,43 @@
+{
+  "name": "hierarchical-architecture-editor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first hierarchical software/hardware architecture editor with structured interfaces and documentation export.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test --trace off"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.12.1",
+    "dompurify": "^3.2.6",
+    "elkjs": "^0.11.1",
+    "idb": "^8.0.4",
+    "immer": "^10.1.1",
+    "lucide-react": "^1.86.0",
+    "marked": "^16.1.1",
+    "mermaid": "^11.17.2",
+    "react": "^19.1.10",
+    "react-dom": "^19.1.10",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^5.2.0",
+    "fake-indexeddb": "^6.2.8",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}
