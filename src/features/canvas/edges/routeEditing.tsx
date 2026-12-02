@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { EdgeLabelRenderer, Position, useReactFlow } from '@xyflow/react';
 import type { EdgeRoute, Id } from '@/domain/models/types';
-import { routePath } from '@/domain/graph/geometry';
+import { bendInsertionIndex, pointOnDrawnSegment, routePath } from '@/domain/graph/geometry';
 import { setEdgeRoute } from '@/domain/operations/operations';
 import { editor } from '@/state/store';
 
@@ -22,25 +22,22 @@ export function edgePath(sx: number, sy: number, sp: Position, tx: number, ty: n
 
 const snap = (v: number) => Math.round(v / 10) * 10;
 
-/**
- * Waypoint handles for a selected edge: drag a point to move it, drag a "+" segment handle to
- * insert a point, double-click a point to remove it. Each drag is one undo step.
- */
-export function RouteHandles({ diagramId, edgeId, route, source, target }: { diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt }) {
+/** Drag helper: updates the route while the pointer moves; the whole drag is one undo step. */
+function useRouteDrag(diagramId: Id, edgeId: Id, route: EdgeRoute | null) {
   const rf = useReactFlow();
   const style = route?.style ?? 'bezier';
-  const points = route?.points ?? [];
-
-  const startDrag = useCallback(
-    (e: React.PointerEvent, makePoints: (p: Pt) => Pt[]) => {
+  return useCallback(
+    (e: { clientX: number; clientY: number; stopPropagation(): void; preventDefault(): void }, makePoints: (p: Pt) => Pt[]) => {
       e.stopPropagation();
       e.preventDefault();
       const s = editor();
       s.beginGesture();
-      const move = (ev: PointerEvent) => {
-        const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+      const apply = (clientX: number, clientY: number) => {
+        const p = rf.screenToFlowPosition({ x: clientX, y: clientY });
         s.transient((d) => setEdgeRoute(d, diagramId, edgeId, { style, points: makePoints({ x: snap(p.x), y: snap(p.y) }) }));
       };
+      apply(e.clientX, e.clientY);
+      const move = (ev: PointerEvent) => apply(ev.clientX, ev.clientY);
       const up = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
@@ -51,7 +48,43 @@ export function RouteHandles({ diagramId, edgeId, route, source, target }: { dia
     },
     [rf, diagramId, edgeId, style],
   );
+}
 
+/**
+ * Invisible wide hit-path over an edge: Alt + press-and-drag anywhere on the line inserts a
+ * bend point exactly where it was grabbed and drags it (works for every route style).
+ */
+export function AltBendHitPath({ d, diagramId, edgeId, route, source, target }: { d: string; diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt }) {
+  const rf = useReactFlow();
+  const startDrag = useRouteDrag(diagramId, edgeId, route);
+  return (
+    <path
+      d={d}
+      fill="none"
+      stroke="transparent"
+      strokeWidth={16}
+      style={{ pointerEvents: 'stroke', cursor: 'copy' }}
+      className="nodrag nopan"
+      onPointerDown={(e) => {
+        if (!e.altKey || e.button !== 0) return; // plain clicks fall through to normal selection
+        const points = route?.points ?? [];
+        const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+        const i = bendInsertionIndex([source, ...points, target], at, route?.style ?? 'bezier');
+        editor().setSelection({ edgeIds: [edgeId], nodeIds: [], bindingIds: [], boundaryPortId: null, interfaceId: null });
+        startDrag(e, (p) => [...points.slice(0, i), p, ...points.slice(i)]);
+      }}
+    />
+  );
+}
+
+/**
+ * Handles for a selected edge: drag a point to move it, drag a "+" (placed on the visible line)
+ * to insert a point, double-click a point to remove it.
+ */
+export function RouteHandles({ diagramId, edgeId, route, source, target }: { diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt }) {
+  const startDrag = useRouteDrag(diagramId, edgeId, route);
+  const style = route?.style ?? 'bezier';
+  const points = route?.points ?? [];
   const chain = [source, ...points, target];
   return (
     <EdgeLabelRenderer>
@@ -69,15 +102,14 @@ export function RouteHandles({ diagramId, edgeId, route, source, target }: { dia
         />
       ))}
       {chain.slice(1).map((pt, i) => {
-        const prev = chain[i];
-        // 35% along the segment so the handle never hides under the centered interface label.
-        const mid = { x: prev.x + (pt.x - prev.x) * 0.35, y: prev.y + (pt.y - prev.y) * 0.35 };
+        // On the drawn line (an L for orthogonal), 35% along so it never hides under the centered label.
+        const at = pointOnDrawnSegment(chain[i], pt, style);
         return (
           <div
             key={`m${i}`}
             className="nodrag nopan absolute flex h-[13px] w-[13px] cursor-copy items-center justify-center rounded-full border border-accent/60 bg-panel text-[10px] leading-none text-accent opacity-70 hover:opacity-100"
-            style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)`, pointerEvents: 'all', zIndex: 1001 }}
-            title="Drag to add a bend point"
+            style={{ transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, pointerEvents: 'all', zIndex: 1001 }}
+            title="Drag to add a bend point (or Alt+drag anywhere on the line)"
             onPointerDown={(e) => startDrag(e, (p) => [...points.slice(0, i), p, ...points.slice(i)])}
           >
             +

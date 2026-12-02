@@ -63,3 +63,20 @@ describe('port sides and edge routes', () => {
     expect(diagramToSvg(p2, r.root)).toMatch(/L 2\d\d(\.\d)? 2\d\d/);
   });
 });
+
+import { bendInsertionIndex, pointOnDrawnSegment } from './graph/geometry';
+describe('bend point insertion', () => {
+  const chain = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 200, y: 100 }];
+  it('picks the segment nearest to the grab point', () => {
+    expect(bendInsertionIndex(chain, { x: 50, y: 2 }, 'straight')).toBe(0);
+    expect(bendInsertionIndex(chain, { x: 98, y: 60 }, 'straight')).toBe(1);
+    expect(bendInsertionIndex(chain, { x: 160, y: 99 }, 'straight')).toBe(2);
+  });
+  it('measures orthogonal routes along their drawn L-shape', () => {
+    // Diagonal chain segment (0,0)->(100,100) is drawn as (0,0)->(100,0)->(100,100).
+    const diag = [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 300, y: 100 }];
+    expect(bendInsertionIndex(diag, { x: 100, y: 50 }, 'orthogonal')).toBe(0);
+    expect(pointOnDrawnSegment(diag[0], diag[1], 'orthogonal', 0.25)).toEqual({ x: 50, y: 0 });
+    expect(pointOnDrawnSegment(diag[0], diag[1], 'orthogonal', 0.75)).toEqual({ x: 100, y: 50 });
+  });
+});

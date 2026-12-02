@@ -140,3 +140,40 @@ function polylineMid(pts: Array<{ x: number; y: number }>): { x: number; y: numb
   }
   return pts[Math.floor(pts.length / 2)];
 }
+
+type P2 = { x: number; y: number };
+
+function distToSegment(p: P2, a: P2, b: P2): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * Where to insert a new bend point clicked at `p` on a route whose control chain is
+ * [source, ...points, target]. Returns the index into `points`. For orthogonal routes each
+ * chain segment is drawn as an L (horizontal, then vertical), so distance is measured to that L.
+ */
+export function bendInsertionIndex(chain: P2[], p: P2, style: EdgeRoute['style']): number {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < chain.length - 1; i++) {
+    const a = chain[i], b = chain[i + 1];
+    const d = style === 'orthogonal' ? Math.min(distToSegment(p, a, { x: b.x, y: a.y }), distToSegment(p, { x: b.x, y: a.y }, b)) : distToSegment(p, a, b);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** A point on the drawn segment between two chain points (used to place "+" handles on the visible line). */
+export function pointOnDrawnSegment(a: P2, b: P2, style: EdgeRoute['style'], t = 0.35): P2 {
+  if (style !== 'orthogonal') return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  const h = Math.abs(b.x - a.x), v = Math.abs(b.y - a.y);
+  const along = (h + v) * t;
+  if (along <= h || v === 0) return { x: a.x + Math.sign(b.x - a.x) * Math.min(along, h), y: a.y };
+  return { x: b.x, y: a.y + Math.sign(b.y - a.y) * (along - h) };
+}

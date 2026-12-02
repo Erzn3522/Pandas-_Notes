@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { BaseEdge, EdgeLabelRenderer, useStore, type Edge, type EdgeProps } from '@xyflow/react';
-import { edgePath, RouteHandles } from './routeEditing';
+import { AltBendHitPath, edgePath, RouteHandles } from './routeEditing';
 import { AlertTriangle } from 'lucide-react';
 import { accentVar } from '@/components/Icon';
 import { cx } from '@/components/ui';
@@ -39,6 +39,9 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
           opacity: data?.dimmed ? 0.2 : 1,
         }}
       />
+      {data && (
+        <AltBendHitPath d={path} diagramId={data.diagramId} edgeId={data.connectionId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
+      )}
       {selected && data && (
         <RouteHandles diagramId={data.diagramId} edgeId={data.connectionId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
       )}
@@ -73,6 +76,7 @@ function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--faint)';
   return (
     <>
+    {data && <AltBendHitPath d={path} diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
     {selected && data && <RouteHandles diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
     <BaseEdge
       id={id}

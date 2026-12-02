@@ -27,6 +27,8 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Shift+L', 'Automatic layout'],
   ['Space + drag, middle mouse, scroll', 'Pan'],
   [`${MOD}+scroll, pinch`, 'Zoom'],
+  ['Alt+drag on a connection', 'Add a bend point where grabbed'],
+  ['Double-click a bend point', 'Remove it'],
   ['Drag on empty canvas', 'Box selection'],
   [`Shift / ${MOD}+click`, 'Add to selection'],
   ['Esc', 'Clear selection / close dialog'],
