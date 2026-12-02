@@ -63,6 +63,7 @@ export interface InterfaceEdgeData extends Record<string, unknown> {
 
 export interface BindingEdgeData extends Record<string, unknown> {
   bindingId: Id;
+  dimmed: boolean;
   diagramId: Id;
   route: EdgeRoute | null;
   issue: 'error' | 'warning' | null;
@@ -114,6 +115,10 @@ export function buildFlow(
   const dia = p.diagrams[diagramId];
   if (!dia) return { nodes: [], edges: [] };
   const active = activeProfileId ? activeNodeIds(p, activeProfileId) : null;
+  const focus = computeFocus(p, diagramId, selection);
+  /** Outside the current focus (selection + direct neighbours) → shown semi-transparent. */
+  const unfocusedNode = (flowId: string) => !!focus && !focus.nodes.has(flowId);
+  const unfocusedEdge = (flowId: string) => !!focus && !focus.edges.has(flowId);
   const selNodes = new Set(selection.nodeIds);
   const selEdges = new Set(selection.edgeIds);
   const selBindings = new Set(selection.bindingIds);
@@ -145,7 +150,7 @@ export function buildFlow(
         unresolved: childCount > 0 && !delegated,
       };
     });
-    const dimmed = active ? !active.has(n.id) : false;
+    const dimmed = (active ? !active.has(n.id) : false) || unfocusedNode(n.id);
     nodes.push({
       id: n.id,
       type: 'arch',
@@ -187,6 +192,7 @@ export function buildFlow(
         width: BOUNDARY_SIZE.width,
         height: BOUNDARY_SIZE.height,
         selected: selection.boundaryPortId === port.id,
+        className: unfocusedNode(boundaryNodeId(port.id)) ? 'dimmed' : undefined,
         data: {
           portId: port.id,
           ownerNodeId: dia.ownerNodeId,
@@ -220,7 +226,7 @@ export function buildFlow(
         label: connectionLabel(p, c),
         kind,
         issue: issues.byConnection.get(c.id) ?? null,
-        dimmed: active ? !active.has(c.sourceNodeId) || !active.has(c.targetNodeId) : false,
+        dimmed: (active ? !active.has(c.sourceNodeId) || !active.has(c.targetNodeId) : false) || unfocusedEdge(c.id),
         labelMode: opts.edgeLabels,
         diagramId,
         route: dia.edgeRoutes?.[c.id] ?? null,
@@ -241,8 +247,37 @@ export function buildFlow(
       target: isIn ? ip.nodeId : boundaryNodeId(bp.id),
       targetHandle: isIn ? ip.id : BOUNDARY_HANDLE,
       selected: selBindings.has(b.id),
-      data: { bindingId: b.id, diagramId, route: dia.edgeRoutes?.[b.id] ?? null, issue: issues.byBinding.get(b.id) ?? null } satisfies BindingEdgeData,
+      data: { bindingId: b.id, diagramId, route: dia.edgeRoutes?.[b.id] ?? null, issue: issues.byBinding.get(b.id) ?? null, dimmed: unfocusedEdge(bindingEdgeId(b.id)) } satisfies BindingEdgeData,
     });
+  }
+  return { nodes, edges };
+}
+
+/**
+ * Focus set for "highlight connections" mode: the selected components / connections plus
+ * everything directly connected to them in this diagram (flow ids). Null = nothing selected.
+ */
+export function computeFocus(p: ArchitectureProject, diagramId: Id, selection: Selection): { nodes: Set<string>; edges: Set<string> } | null {
+  const nodes = new Set<string>();
+  const edges = new Set<string>();
+  const seedNodes = new Set<string>(selection.nodeIds);
+  if (selection.boundaryPortId) seedNodes.add(boundaryNodeId(selection.boundaryPortId));
+  const seedEdges = new Set<string>([...selection.edgeIds, ...selection.bindingIds.map(bindingEdgeId)]);
+  if (!seedNodes.size && !seedEdges.size) return null;
+  const links: Array<{ id: string; a: string; b: string }> = [];
+  for (const c of Object.values(p.connections)) if (c.diagramId === diagramId) links.push({ id: c.id, a: c.sourceNodeId, b: c.targetNodeId });
+  for (const b of Object.values(p.boundaryBindings)) {
+    if (b.diagramId !== diagramId) continue;
+    const ip = p.ports[b.innerPortId];
+    if (ip) links.push({ id: bindingEdgeId(b.id), a: boundaryNodeId(b.boundaryPortId), b: ip.nodeId });
+  }
+  seedNodes.forEach((n) => nodes.add(n));
+  for (const l of links) {
+    if (seedEdges.has(l.id) || seedNodes.has(l.a) || seedNodes.has(l.b)) {
+      edges.add(l.id);
+      nodes.add(l.a);
+      nodes.add(l.b);
+    }
   }
   return { nodes, edges };
 }

@@ -83,7 +83,7 @@ function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
       path={path}
       interactionWidth={12}
       markerEnd={`url(#hae-arrow-${data?.issue === 'error' ? 'danger' : selected ? 'accent' : 'faint'})`}
-      style={{ stroke: color, strokeWidth: selected ? 1.8 : 1.3, strokeDasharray: '4 3' }}
+      style={{ stroke: color, strokeWidth: selected ? 1.8 : 1.3, strokeDasharray: '4 3', opacity: data?.dimmed ? 0.2 : 1 }}
     />
     </>
   );

@@ -42,6 +42,8 @@ npm run typecheck
   single port with the ◧/◨ button in the inspector. Select a connection and drag a “+” (or Alt+drag anywhere on a line) to add bend
   points (drag to move, double-click to remove); choose Curved / Orthogonal / Straight in the
   connection's context menu or inspector.
+- **Focus**: selecting a component, boundary block or connection fades everything not directly
+  connected to it; click empty canvas to restore.
 - **Profiles**: choose Simulation / Real hardware / Replay in the toolbar to dim components outside the
   profile; compare profiles from the toolbar.
 - **Export**: Export dialog (Ctrl/⌘+E) for Mermaid, Markdown, SVG, JSON; “Document” opens the print

@@ -181,7 +181,11 @@ body {
   opacity: 0.6;
 }
 .react-flow__node.dimmed {
-  opacity: 0.28;
+  opacity: 0.25;
+}
+.react-flow__node,
+.react-flow__edge-path {
+  transition: opacity 120ms ease;
 }
 
 /* Markdown preview in the inspector */
