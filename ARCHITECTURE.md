@@ -1,0 +1,79 @@
+# Architecture Decisions
+
+## 1. Canonical model is the single source of truth
+`src/domain/models/types.ts` defines a versioned (`schemaVersion: 1`) JSON model. React Flow
+nodes/edges (`features/canvas/flowModel.ts`), Mermaid, Markdown, SVG and the print view are all
+**derived** from it. Collections are id-keyed records with stable prefixed ids (`node_…`, `port_…`).
+
+Separation:
+| Concern | Where |
+|---|---|
+| Engineering entities | `nodes`, `ports`, `parameters`, `tfRelations` |
+| Interface definitions | `interfaces` (canonical, one per name) |
+| Hierarchy | `node.diagramId` (placed in) + `node.childDiagramId` / `diagram.ownerNodeId` (implemented by) |
+| Interface bindings | `boundaryBindings` |
+| Presentation | `diagram.layout`, `diagram.boundaryLayout`, `diagram.viewport` |
+| Profiles | `profiles` + `node.profileIds` (empty = shared) + `parameter.profileValues` |
+| Project metadata | `metadata`, `exportSettings` |
+
+Invariants (`domain/graph/invariants.ts`) are checked on every load; fatal ones (missing root,
+owner mismatch, hierarchy cycles) reject an import, others surface in validation.
+
+## 2. Hierarchy
+A tree by construction: every node lives in exactly one diagram, every non-root diagram has exactly
+one owner node. Cycles can only arise from moves; `moveNodeToDiagram` rejects moving a node into
+its own subtree. All traversal functions are cycle-safe for corrupted input. Depth is unlimited.
+
+## 3. Interfaces and cross-hierarchy resolution
+- A `LogicalInterface` (topic, service, action, TF, hardware link, …) is canonical; ports reference it
+  by id. Producers/consumers are **derived** from ports (`out` = publisher/server, `in` =
+  subscriber/client, `inout` = both) — never stored twice.
+- Connecting ports adopts/propagates the interface; creating an interface whose name exists reuses
+  it (`getOrCreateInterface`) and `createInterface`/`renameInterface` reject duplicates. Mismatched
+  interfaces are kept and flagged, never discarded.
+- A subsystem's public port is bound to inner ports with explicit `BoundaryBinding`s.
+  `resolveDown` follows bindings to leaf producers/consumers through any depth; `resolveUp` gives the
+  enclosing chain. No string matching is used anywhere.
+- Renaming an interface changes one record; every diagram, boundary block and export reads it.
+
+## 4. State, undo and persistence
+- Zustand store (`state/store.ts`) holds the immutable project; every edit is a pure domain
+  operation run inside immer `produce` via `commit()`. Undo/redo are snapshot stacks (structural
+  sharing keeps them cheap, limit 200). Drags/resizes are one undo step (gesture base snapshot).
+- Domain operations (`domain/operations`) have no React dependency and are unit-tested directly.
+- IndexedDB (`persistence/db.ts`): `projects` + rolling `backups` (recovery snapshots on manual save,
+  every 5 min of editing, before import/restore). Autosave is debounced (700 ms) and flushed on
+  tab hide/unload. UI preferences live in localStorage, never project data.
+- Import always validates (Zod + migrations + invariants) before anything is replaced.
+
+## 5. Extensibility
+Node types, interface kinds and validation rules are registered data
+(`domain/registry`, `domain/validation`). Template packs (`templates/generic`, `templates/ros2`)
+register them; the core knows nothing about ROS. Projects choose packs in
+`metadata.templatePacks`; unknown types are preserved and rendered with a fallback.
+
+## 6. Exporters
+All exporters take an `ArchitectureProject` (never UI state). Markdown and the print/PDF view
+render the same `DocumentModel` (`exporters/document`), so they cannot diverge. Output is
+deterministic (stable ordering, sorted JSON keys) for Git review.
+- Mermaid = semantic view (Mermaid re-layouts). SVG = faithful canvas arrangement, using the same
+  geometry module (`domain/graph/geometry.ts`) as the canvas.
+- PDF: browser print of a dedicated document view (A4, page numbers via `@page` margin boxes,
+  optional landscape pages). Chosen over bundling a PDF library or headless server: no server, vector
+  diagrams, and Chromium output verified in tests. Trade-off: page-number TOC is not available.
+
+## 7. Layout
+ELK (layered, port-aware) for interactive auto-layout, lazy-loaded (≈1.4 MB). A small deterministic
+layered layout is used for seeded data so tests stay synchronous.
+
+## 8. Migrations
+`domain/schemas/migrations.ts`: raw-JSON step functions `N → N+1`. Newer-than-supported files are
+rejected with a clear message. Unknown top-level keys are kept in `extensions`; entity schemas are
+`looseObject` so unknown optional metadata round-trips.
+
+## Known limitations
+- Single-user, single-tab: concurrent edits of one project in two tabs overwrite each other (last save wins).
+- QoS compatibility checks only cover reliability and durability.
+- Moving a node to another diagram is available in the domain layer but not yet in the UI (use cut/paste).
+- Helper alignment lines while dragging are not implemented (snap-to-grid + align/distribute commands are).
+- Interactive HTML viewer export is not implemented (Phase 4).

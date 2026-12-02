@@ -5,6 +5,8 @@ export interface Preferences {
   panels: { left: boolean; right: boolean; minimap: boolean };
   leftTab: 'tree' | 'library' | 'interfaces';
   snapToGrid: boolean;
+  /** Interface labels on connections: auto = when zoomed in or selected. */
+  edgeLabels: 'auto' | 'always' | 'never';
 }
 
 const KEY = 'hae.preferences';
@@ -14,6 +16,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   panels: { left: true, right: true, minimap: true },
   leftTab: 'tree',
   snapToGrid: true,
+  edgeLabels: 'auto',
 };
 
 export function loadPreferences(): Preferences {

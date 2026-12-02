@@ -1,0 +1,240 @@
+import type { Edge, Node } from '@xyflow/react';
+import type { ArchNode, ArchitectureProject, Id, PortDirection } from '@/domain/models/types';
+import { getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
+import { getInterfaceKind, getNodeType, type NodeTypeDef } from '@/domain/registry/registry';
+import { BOUNDARY_SIZE, effectiveLayout } from '@/domain/graph/geometry';
+import { bindingsOfBoundaryPort, connectionLabel, externalPeersOfPort, isDelegatingPort } from '@/domain/interfaces/resolution';
+import { activeNodeIds } from '@/domain/profiles/profiles';
+import type { ValidationIssue } from '@/domain/validation/validation';
+import type { Selection } from '@/state/store';
+
+/**
+ * Projection of the canonical model onto React Flow nodes/edges for ONE diagram.
+ * React Flow state is derived and disposable; edits go back through domain operations.
+ */
+
+export interface PortView {
+  id: Id;
+  name: string;
+  direction: PortDirection;
+  ifaceName: string | null;
+  ifaceKind: string | null;
+  dataType: string;
+  accent: string;
+  /** Boundary port of a decomposed node that is not bound to any inner component. */
+  unresolved: boolean;
+  delegated: boolean;
+}
+
+export interface ArchNodeData extends Record<string, unknown> {
+  node: ArchNode;
+  def: NodeTypeDef;
+  ports: PortView[];
+  childCount: number;
+  hasChildDiagram: boolean;
+  issue: 'error' | 'warning' | null;
+  profileNames: string[];
+  dimmed: boolean;
+}
+
+export interface BoundaryNodeData extends Record<string, unknown> {
+  portId: Id;
+  ownerNodeId: Id;
+  name: string;
+  direction: PortDirection;
+  ifaceName: string | null;
+  ifaceKind: string | null;
+  dataType: string;
+  peers: Array<{ nodeId: Id; name: string }>;
+  boundCount: number;
+}
+
+export interface InterfaceEdgeData extends Record<string, unknown> {
+  connectionId: Id;
+  label: string;
+  kind: string;
+  issue: 'error' | 'warning' | null;
+  dimmed: boolean;
+  labelMode: 'auto' | 'always' | 'never';
+}
+
+export interface BindingEdgeData extends Record<string, unknown> {
+  bindingId: Id;
+  issue: 'error' | 'warning' | null;
+}
+
+export type ArchFlowNode = Node<ArchNodeData, 'arch'>;
+export type BoundaryFlowNode = Node<BoundaryNodeData, 'boundary'>;
+export type FlowNode = ArchFlowNode | BoundaryFlowNode;
+
+export const boundaryNodeId = (portId: Id) => `boundary:${portId}`;
+export const bindingEdgeId = (bindingId: Id) => `bind:${bindingId}`;
+export const BOUNDARY_HANDLE = 'b';
+
+export interface IssueIndex {
+  byNode: Map<Id, 'error' | 'warning'>;
+  byConnection: Map<Id, 'error' | 'warning'>;
+  byBinding: Map<Id, 'error' | 'warning'>;
+  byPort: Map<Id, 'error' | 'warning'>;
+}
+
+export function indexIssues(p: ArchitectureProject, issues: ValidationIssue[]): IssueIndex {
+  const idx: IssueIndex = { byNode: new Map(), byConnection: new Map(), byBinding: new Map(), byPort: new Map() };
+  const put = (m: Map<Id, 'error' | 'warning'>, id: Id, sev: ValidationIssue['severity']) => {
+    if (sev === 'info') return;
+    if (m.get(id) !== 'error') m.set(id, sev);
+  };
+  for (const i of issues) {
+    const { kind, id } = i.target;
+    if (kind === 'node') put(idx.byNode, id, i.severity);
+    else if (kind === 'connection') put(idx.byConnection, id, i.severity);
+    else if (kind === 'binding') put(idx.byBinding, id, i.severity);
+    else if (kind === 'port') {
+      put(idx.byPort, id, i.severity);
+      const port = p.ports[id];
+      if (port) put(idx.byNode, port.nodeId, i.severity);
+    }
+  }
+  return idx;
+}
+
+export function buildFlow(
+  p: ArchitectureProject,
+  diagramId: Id,
+  selection: Selection,
+  activeProfileId: Id | null,
+  issues: IssueIndex,
+  opts: { edgeLabels: 'auto' | 'always' | 'never' },
+): { nodes: FlowNode[]; edges: Edge[] } {
+  const dia = p.diagrams[diagramId];
+  if (!dia) return { nodes: [], edges: [] };
+  const active = activeProfileId ? activeNodeIds(p, activeProfileId) : null;
+  const selNodes = new Set(selection.nodeIds);
+  const selEdges = new Set(selection.edgeIds);
+  const selBindings = new Set(selection.bindingIds);
+  const nodes: FlowNode[] = [];
+  const childCounts = new Map<Id, number>();
+  for (const n of Object.values(p.nodes)) {
+    const owner = p.diagrams[n.diagramId]?.ownerNodeId;
+    if (owner) childCounts.set(owner, (childCounts.get(owner) ?? 0) + 1);
+  }
+
+  for (const n of getNodesInDiagram(p, diagramId)) {
+    const l = effectiveLayout(p, diagramId, n.id);
+    if (!l) continue;
+    const def = getNodeType(n.type);
+    const childCount = childCounts.get(n.id) ?? 0;
+    const ports: PortView[] = getPortsOfNode(p, n.id).map((port) => {
+      const iface = port.interfaceId ? p.interfaces[port.interfaceId] : undefined;
+      const delegated = isDelegatingPort(p, port.id);
+      return {
+        id: port.id,
+        name: port.name,
+        direction: port.direction,
+        ifaceName: iface?.name ?? null,
+        ifaceKind: iface?.kind ?? null,
+        dataType: iface?.dataType ?? '',
+        accent: iface ? getInterfaceKind(iface.kind).edge.accent : 'slate',
+        delegated,
+        unresolved: childCount > 0 && !delegated,
+      };
+    });
+    const dimmed = active ? !active.has(n.id) : false;
+    nodes.push({
+      id: n.id,
+      type: 'arch',
+      position: { x: l.x, y: l.y },
+      width: l.width,
+      height: l.height,
+      selected: selNodes.has(n.id),
+      zIndex: def.shape === 'group' ? -1 : 0,
+      className: dimmed ? 'dimmed' : undefined,
+      dragHandle: undefined,
+      data: {
+        node: n,
+        def,
+        ports,
+        childCount,
+        hasChildDiagram: !!n.childDiagramId,
+        issue: issues.byNode.get(n.id) ?? null,
+        profileNames: n.profileIds.map((id) => p.profiles[id]?.name ?? '?'),
+        dimmed,
+      },
+    });
+  }
+
+  // Boundary blocks for the public ports of the diagram owner.
+  if (dia.ownerNodeId) {
+    for (const port of getPortsOfNode(p, dia.ownerNodeId)) {
+      const pos = dia.boundaryLayout[port.id];
+      if (!pos) continue;
+      const iface = port.interfaceId ? p.interfaces[port.interfaceId] : undefined;
+      const peers = new Map<Id, string>();
+      for (const peer of externalPeersOfPort(p, port.id)) {
+        const pn = p.nodes[peer.peerPort.nodeId];
+        if (pn) peers.set(pn.id, pn.name);
+      }
+      nodes.push({
+        id: boundaryNodeId(port.id),
+        type: 'boundary',
+        position: pos,
+        width: BOUNDARY_SIZE.width,
+        height: BOUNDARY_SIZE.height,
+        selected: selection.boundaryPortId === port.id,
+        data: {
+          portId: port.id,
+          ownerNodeId: dia.ownerNodeId,
+          name: port.name,
+          direction: port.direction,
+          ifaceName: iface?.name ?? null,
+          ifaceKind: iface?.kind ?? null,
+          dataType: iface?.dataType ?? '',
+          peers: [...peers.entries()].map(([nodeId, name]) => ({ nodeId, name })),
+          boundCount: bindingsOfBoundaryPort(p, port.id).length,
+        },
+      });
+    }
+  }
+
+  const edges: Edge[] = [];
+  for (const c of Object.values(p.connections)) {
+    if (c.diagramId !== diagramId || !p.nodes[c.sourceNodeId] || !p.nodes[c.targetNodeId]) continue;
+    const kind = c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data';
+    edges.push({
+      id: c.id,
+      type: 'iface',
+      source: c.sourceNodeId,
+      sourceHandle: c.sourcePortId,
+      target: c.targetNodeId,
+      targetHandle: c.targetPortId,
+      selected: selEdges.has(c.id),
+      reconnectable: true,
+      data: {
+        connectionId: c.id,
+        label: connectionLabel(p, c),
+        kind,
+        issue: issues.byConnection.get(c.id) ?? null,
+        dimmed: active ? !active.has(c.sourceNodeId) || !active.has(c.targetNodeId) : false,
+        labelMode: opts.edgeLabels,
+      } satisfies InterfaceEdgeData,
+    });
+  }
+  for (const b of Object.values(p.boundaryBindings)) {
+    if (b.diagramId !== diagramId) continue;
+    const bp = p.ports[b.boundaryPortId];
+    const ip = p.ports[b.innerPortId];
+    if (!bp || !ip || !p.nodes[ip.nodeId] || !dia.boundaryLayout[bp.id]) continue;
+    const isIn = bp.direction === 'in';
+    edges.push({
+      id: bindingEdgeId(b.id),
+      type: 'binding',
+      source: isIn ? boundaryNodeId(bp.id) : ip.nodeId,
+      sourceHandle: isIn ? BOUNDARY_HANDLE : ip.id,
+      target: isIn ? ip.nodeId : boundaryNodeId(bp.id),
+      targetHandle: isIn ? ip.id : BOUNDARY_HANDLE,
+      selected: selBindings.has(b.id),
+      data: { bindingId: b.id, issue: issues.byBinding.get(b.id) ?? null } satisfies BindingEdgeData,
+    });
+  }
+  return { nodes, edges };
+}
