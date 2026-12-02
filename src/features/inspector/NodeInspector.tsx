@@ -13,6 +13,7 @@ import {
   saveNodeAsTemplate,
   setNodeField,
   setPortInterface,
+  setPortSide,
   updateNode,
   updateParameter,
   updatePort,
@@ -22,7 +23,8 @@ import { bindingsOfBoundaryPort, externalPeersOfPort } from '@/domain/interfaces
 import { accentVar, TypeIcon } from '@/components/Icon';
 import { Badge, Button, Checkbox, Field, IconButton, ListEditor, Markdown, Section, Select, TextArea, TextInput } from '@/components/ui';
 import { editor, useEditor } from '@/state/store';
-import { openOrCreateInternalDiagram } from '@/state/commands';
+import { autoOrientPorts, openOrCreateInternalDiagram } from '@/state/commands';
+import { portSide } from '@/domain/graph/geometry';
 import { FieldGroup, InspectorHeader, InterfacePicker, NavLink } from './shared';
 
 const COLORS = ['', 'indigo', 'blue', 'sky', 'cyan', 'teal', 'emerald', 'amber', 'orange', 'red', 'pink', 'violet', 'slate'];
@@ -162,6 +164,12 @@ export function NodeInspector({ nodeId }: { nodeId: Id }) {
                   />
                   <TextInput value={port.name} mono onCommit={(v) => v.trim() && editor().commit((d) => updatePort(d, port.id, { name: v.trim() }))} ariaLabel="Port name" />
                   <IconButton
+                    label={`Port on the ${portSide(project, port)} edge — click to move it to the ${portSide(project, port) === 'left' ? 'right' : 'left'}`}
+                    onClick={() => editor().commit((d) => setPortSide(d, port.id, portSide(project, port) === 'left' ? 'right' : 'left'))}
+                  >
+                    <span className="font-mono text-[10px]">{portSide(project, port) === 'left' ? '◧' : '◨'}</span>
+                  </IconButton>
+                  <IconButton
                     label="Delete port"
                     onClick={() => {
                       const n = peers.length + bound;
@@ -200,6 +208,11 @@ export function NodeInspector({ nodeId }: { nodeId: Id }) {
             <Button size="sm" onClick={() => editor().commit((d) => addPort(d, nodeId, { name: `output_${ports.filter((p) => p.direction !== 'in').length + 1}`, direction: 'out' }))}>
               <Plus size={12} /> Output
             </Button>
+            {ports.length > 0 && (
+              <Button size="sm" variant="ghost" title="Place each port on the side facing what it connects to" onClick={() => autoOrientPorts([nodeId])}>
+                Auto-orient
+              </Button>
+            )}
           </div>
         </Section>
       )}

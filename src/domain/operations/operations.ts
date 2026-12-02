@@ -11,6 +11,8 @@ import type {
   Parameter,
   Port,
   PortDirection,
+  PortSide,
+  EdgeRoute,
   TfRelation,
   Viewport,
 } from '../models/types';
@@ -197,6 +199,7 @@ export function deleteNodes(d: P, nodeIds: Id[]): { nodes: number; connections: 
     delete d.nodes[id];
   }
   for (const id of doomedDiagrams) delete d.diagrams[id];
+  pruneRoutes(d);
   touch(d);
   return { nodes: doomedNodes.size, connections };
 }
@@ -225,6 +228,32 @@ export function setBoundaryPosition(d: P, diagramId: Id, portId: Id, pos: { x: n
   requireDiagram(d, diagramId).boundaryLayout[portId] = pos;
 }
 
+/** Put a port on the left or right edge of its node (presentation only). */
+export function setPortSide(d: P, portId: Id, side: PortSide | null): void {
+  const port = requirePort(d, portId);
+  const dia = d.diagrams[requireNode(d, port.nodeId).diagramId];
+  if (!dia) return;
+  dia.portSides ??= {};
+  if (!side || side === (port.direction === 'in' ? 'left' : 'right')) delete dia.portSides[portId];
+  else dia.portSides[portId] = side;
+}
+
+/** Set (or clear with null) the user route of a connection/binding in its diagram. */
+export function setEdgeRoute(d: P, diagramId: Id, edgeId: Id, route: EdgeRoute | null): void {
+  const dia = requireDiagram(d, diagramId);
+  dia.edgeRoutes ??= {};
+  if (!route || (route.style === 'bezier' && route.points.length === 0)) delete dia.edgeRoutes[edgeId];
+  else dia.edgeRoutes[edgeId] = { style: route.style, points: route.points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) };
+}
+
+/** Remove routes of edges that no longer exist (called after deletions). */
+function pruneRoutes(d: P): void {
+  for (const dia of Object.values(d.diagrams)) {
+    for (const id of Object.keys(dia.edgeRoutes ?? {})) if (!d.connections[id] && !d.boundaryBindings[id]) delete dia.edgeRoutes[id];
+    for (const id of Object.keys(dia.portSides ?? {})) if (!d.ports[id]) delete dia.portSides[id];
+  }
+}
+
 export function setViewport(d: P, diagramId: Id, viewport: Viewport): void {
   const dia = d.diagrams[diagramId];
   if (dia) dia.viewport = viewport;
@@ -244,6 +273,8 @@ export function moveNodeToDiagram(d: P, nodeId: Id, targetDiagramId: Id, positio
   const old = d.diagrams[n.diagramId];
   const size = old?.layout[nodeId] ?? { ...getNodeType(n.type).defaultSize, x: 0, y: 0 };
   if (old) delete old.layout[nodeId];
+  if (old) for (const pid of ports) delete old.portSides?.[pid];
+  pruneRoutes(d);
   n.diagramId = targetDiagramId;
   d.diagrams[targetDiagramId].layout[nodeId] = { x: position.x, y: position.y, width: size.width, height: size.height };
   touch(d);
@@ -280,6 +311,7 @@ export function deletePort(d: P, portId: Id): void {
   for (const b of Object.values(d.boundaryBindings)) if (b.boundaryPortId === portId || b.innerPortId === portId) delete d.boundaryBindings[b.id];
   for (const dia of Object.values(d.diagrams)) delete dia.boundaryLayout[portId];
   delete d.ports[portId];
+  pruneRoutes(d);
   touch(d);
 }
 
@@ -417,6 +449,7 @@ export function updateConnection(d: P, id: Id, patch: Partial<Pick<Connection, '
 
 export function deleteConnections(d: P, ids: Id[]): void {
   for (const id of ids) delete d.connections[id];
+  pruneRoutes(d);
   touch(d);
 }
 
@@ -471,6 +504,7 @@ export function bindBoundaryPort(d: P, input: { diagramId: Id; boundaryPortId: I
 
 export function deleteBindings(d: P, ids: Id[]): void {
   for (const id of ids) delete d.boundaryBindings[id];
+  pruneRoutes(d);
   touch(d);
 }
 
@@ -579,6 +613,8 @@ export function insertFragment(d: P, fragment: Fragment, diagramId: Id, offset: 
     nd.ownerNodeId = dia.ownerNodeId ? map.get(dia.ownerNodeId)! : null;
     nd.layout = Object.fromEntries(Object.entries(dia.layout).map(([k, v]) => [map.get(k) ?? k, v]));
     nd.boundaryLayout = Object.fromEntries(Object.entries(dia.boundaryLayout).filter(([k]) => map.has(k)).map(([k, v]) => [map.get(k)!, v]));
+    nd.portSides = Object.fromEntries(Object.entries(dia.portSides ?? {}).filter(([k]) => map.has(k)).map(([k, v]) => [map.get(k)!, v]));
+    nd.edgeRoutes = {}; // connection ids change on paste; routes are re-drawn by default
     d.diagrams[nd.id] = nd;
   }
   const target = d.diagrams[diagramId];

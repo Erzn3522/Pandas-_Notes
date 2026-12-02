@@ -12,7 +12,7 @@ Separation:
 | Interface definitions | `interfaces` (canonical, one per name) |
 | Hierarchy | `node.diagramId` (placed in) + `node.childDiagramId` / `diagram.ownerNodeId` (implemented by) |
 | Interface bindings | `boundaryBindings` |
-| Presentation | `diagram.layout`, `diagram.boundaryLayout`, `diagram.viewport` |
+| Presentation | `diagram.layout`, `diagram.boundaryLayout`, `diagram.viewport`, `diagram.portSides`, `diagram.edgeRoutes` |
 | Profiles | `profiles` + `node.profileIds` (empty = shared) + `parameter.profileValues` |
 | Project metadata | `metadata`, `exportSettings` |
 
@@ -62,11 +62,18 @@ deterministic (stable ordering, sorted JSON keys) for Git review.
   optional landscape pages). Chosen over bundling a PDF library or headless server: no server, vector
   diagrams, and Chromium output verified in tests. Trade-off: page-number TOC is not available.
 
-## 7. Layout
+## 7. Routing
+Port sides (left/right override per port) and connection routes (style + waypoints) are
+presentation data stored per diagram, so they never affect the engineering model or Mermaid/Markdown.
+Both are optional fields with defaults: older files load unchanged (no schema version bump).
+`routePath` in `domain/graph/geometry.ts` is shared by the canvas and SVG export. Routes are pruned
+when their connection disappears; auto-layout keeps each route's style but drops stale bend points.
+
+## 8. Layout
 ELK (layered, port-aware) for interactive auto-layout, lazy-loaded (≈1.4 MB). A small deterministic
 layered layout is used for seeded data so tests stay synchronous.
 
-## 8. Migrations
+## 9. Migrations
 `domain/schemas/migrations.ts`: raw-JSON step functions `N → N+1`. Newer-than-supported files are
 rejected with a clear message. Unknown top-level keys are kept in `extensions`; entity schemas are
 `looseObject` so unknown optional metadata round-trips.

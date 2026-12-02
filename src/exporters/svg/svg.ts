@@ -1,7 +1,7 @@
 import type { ArchitectureProject, Id } from '@/domain/models/types';
 import { getDiagramOwner, formatDiagramPath, getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getInterfaceKind, getNodeType } from '@/domain/registry/registry';
-import { BOUNDARY_SIZE, bezierPath, boundaryAnchor, effectiveLayout, portAnchor, portOffsetY, portRowIndex } from '@/domain/graph/geometry';
+import { BOUNDARY_SIZE, boundaryAnchor, effectiveLayout, portAnchor, portOffsetY, portRowIndex, portSide, routePath } from '@/domain/graph/geometry';
 import { externalPeersOfPort } from '@/domain/interfaces/resolution';
 import { isNodeActiveInProfile } from '@/domain/profiles/profiles';
 import { connectionLabel } from '@/domain/interfaces/resolution';
@@ -127,7 +127,7 @@ export function diagramToSvg(p: ArchitectureProject, diagramId: Id, options: Par
     usedKinds.add(kindId);
     const k = getInterfaceKind(kindId);
     const color = o.theme === 'mono' ? '#000000' : o.theme === 'dark' ? t.edge : (ACCENTS[k.edge.accent] ?? t.edge);
-    const { d, mid } = bezierPath({ ...a, x: a.x + ox, y: a.y + oy }, { ...b, x: b.x + ox, y: b.y + oy });
+    const { d, mid } = routePath({ ...a, x: a.x + ox, y: a.y + oy }, { ...b, x: b.x + ox, y: b.y + oy }, shiftRoute(dia.edgeRoutes?.[c.id], ox, oy));
     const attrs = [
       `d="${d}"`,
       `fill="none"`,
@@ -157,7 +157,7 @@ export function diagramToSvg(p: ArchitectureProject, diagramId: Id, options: Par
     const isIn = p.ports[b.boundaryPortId]?.direction === 'in';
     const from = isIn ? ba : ia;
     const to = isIn ? ia : ba;
-    const { d } = bezierPath({ ...from, x: from.x + ox, y: from.y + oy }, { ...to, x: to.x + ox, y: to.y + oy });
+    const { d } = routePath({ ...from, x: from.x + ox, y: from.y + oy }, { ...to, x: to.x + ox, y: to.y + oy }, shiftRoute(dia.edgeRoutes?.[b.id], ox, oy));
     edgeParts.push(`<path d="${d}" fill="none" stroke="${t.muted}" stroke-width="1.3" stroke-dasharray="4 3" marker-end="${marker('arrow', t.muted)}"/>`);
   }
   parts.push(...edgeParts);
@@ -218,7 +218,7 @@ export function diagramToSvg(p: ArchitectureProject, diagramId: Id, options: Par
       for (const port of getPortsOfNode(p, n.id)) {
         const idx = portRowIndex(p, port);
         const py = y + portOffsetY(idx);
-        const left = port.direction === 'in';
+        const left = portSide(p, port) === 'left';
         const iface = port.interfaceId ? p.interfaces[port.interfaceId] : undefined;
         const label = truncate(port.name, Math.floor((l.width / 2 - 14) / 5.8));
         parts.push(`<circle cx="${left ? x : x + l.width}" cy="${py}" r="3.6" fill="${t.node}" stroke="${iface ? accent(getInterfaceKind(iface.kind).edge.accent) : t.muted}" stroke-width="1.4"/>`);
@@ -272,4 +272,8 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   }
   if (out.length < maxLines && line.trim()) out.push(line.trim());
   return out;
+}
+
+function shiftRoute(route: import('@/domain/models/types').EdgeRoute | undefined, ox: number, oy: number) {
+  return route ? { style: route.style, points: route.points.map((pt) => ({ x: pt.x + ox, y: pt.y + oy })) } : undefined;
 }

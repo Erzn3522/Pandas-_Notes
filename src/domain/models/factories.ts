@@ -32,7 +32,7 @@ export function defaultExportSettings(): ExportSettings {
 }
 
 export function makeDiagram(ownerNodeId: Id | null, idFn: IdFn = createId): Diagram {
-  return { id: idFn('dia'), ownerNodeId, layout: {}, boundaryLayout: {}, viewport: null };
+  return { id: idFn('dia'), ownerNodeId, layout: {}, boundaryLayout: {}, viewport: null, portSides: {}, edgeRoutes: {} };
 }
 
 export function makeNode(partial: Partial<ArchNode> & Pick<ArchNode, 'type' | 'name' | 'diagramId'>, idFn: IdFn = createId): ArchNode {

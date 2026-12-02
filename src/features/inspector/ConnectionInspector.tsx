@@ -1,7 +1,8 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
 import type { Id } from '@/domain/models/types';
 import { getInterfaceKind } from '@/domain/registry/registry';
-import { deleteBindings, deleteConnections, setPortInterface, updateConnection } from '@/domain/operations/operations';
+import { deleteBindings, deleteConnections, setEdgeRoute, setPortInterface, updateConnection } from '@/domain/operations/operations';
+import type { RouteStyle } from '@/domain/models/types';
 import { resolveConnection, externalPeersOfPort, bindingsOfBoundaryPort } from '@/domain/interfaces/resolution';
 import { formatDiagramPath } from '@/domain/hierarchy/hierarchy';
 import { QOS_DURABILITY, QOS_RELIABILITY } from '@/templates/ros2';
@@ -65,6 +66,9 @@ export function ConnectionInspector({ connectionId }: { connectionId: Id }) {
         <Field label="Label override (optional)">
           <TextInput value={c.label} onCommit={(v) => editor().commit((d) => updateConnection(d, connectionId, { label: v }))} placeholder={iface?.name ?? ''} ariaLabel="Label override" />
         </Field>
+      </Section>
+      <Section title="Route">
+        <RouteControls diagramId={c.diagramId} edgeId={connectionId} />
       </Section>
       {iface?.kind === 'topic' && (
         <Section title="Subscriber QoS request">
@@ -146,6 +150,7 @@ export function BindingInspector({ bindingId }: { bindingId: Id }) {
           </NavLink>
         </Field>
         <Field label="Interface">{iface ? <NavLink onClick={() => editor().navigateToInterface(iface.id)}>{iface.name}</NavLink> : <Badge tone="warn">none</Badge>}</Field>
+        <RouteControls diagramId={b.diagramId} edgeId={bindingId} />
         <Button
           size="sm"
           variant="danger"
@@ -214,5 +219,35 @@ export function BoundaryPortInspector({ portId }: { portId: Id }) {
         </Button>
       </Section>
     </div>
+  );
+}
+
+/** Route style + reset for a connection or binding. Bend points are edited on the canvas. */
+export function RouteControls({ diagramId, edgeId }: { diagramId: Id; edgeId: Id }) {
+  const route = useEditor((s) => s.project?.diagrams[diagramId]?.edgeRoutes?.[edgeId]);
+  return (
+    <>
+      <Field label="Style">
+        <Select<RouteStyle>
+          ariaLabel="Route style"
+          value={route?.style ?? 'bezier'}
+          onChange={(v) => editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, { style: v, points: route?.points ?? [] }))}
+          options={[
+            { value: 'bezier', label: 'Curved' },
+            { value: 'orthogonal', label: 'Orthogonal' },
+            { value: 'straight', label: 'Straight' },
+          ]}
+        />
+      </Field>
+      <div className="text-[11px] text-muted">
+        On the canvas: drag a “+” on the selected connection to add a bend point, drag points to move them, double-click a point to remove it.
+        {route?.points.length ? ` (${route.points.length} bend point${route.points.length > 1 ? 's' : ''})` : ''}
+      </div>
+      {route && (
+        <Button size="sm" onClick={() => editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, null))}>
+          Reset route
+        </Button>
+      )}
+    </>
   );
 }

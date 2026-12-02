@@ -15,7 +15,8 @@ export function requiredNodeHeight(p: ArchitectureProject, nodeId: Id): number {
   let outs = 0;
   for (const port of Object.values(p.ports)) {
     if (port.nodeId !== nodeId) continue;
-    if (port.direction === 'in') ins++;
+    const side = p.diagrams[n.diagramId]?.portSides?.[port.id] ?? (port.direction === 'in' ? 'left' : 'right');
+    if (side === 'left') ins++;
     else outs++;
   }
   return Math.max(def.defaultSize.height, NODE_HEADER_HEIGHT + Math.max(ins, outs) * PORT_ROW_HEIGHT + 10);

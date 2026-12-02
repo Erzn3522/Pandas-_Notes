@@ -3,7 +3,7 @@ import type { ElkExtendedEdge, ElkNode, ElkPort } from 'elkjs/lib/elk-api';
 import type { ArchitectureProject, Id } from '@/domain/models/types';
 import { getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getNodeType } from '@/domain/registry/registry';
-import { BOUNDARY_SIZE, effectiveLayout, portOffsetY, portRowIndex } from '@/domain/graph/geometry';
+import { BOUNDARY_SIZE, effectiveLayout, portOffsetY, portRowIndex, portSide } from '@/domain/graph/geometry';
 
 /**
  * Automatic graph layout with ELK (layered, port-aware). Runs asynchronously; the result
@@ -26,7 +26,7 @@ export async function elkLayoutDiagram(p: ArchitectureProject, diagramId: Id, di
     const l = effectiveLayout(p, diagramId, n.id)!;
     const ports: ElkPort[] = getPortsOfNode(p, n.id).map((port) => {
       known.add(port.id);
-      const left = port.direction === 'in';
+      const left = portSide(p, port) === 'left';
       return {
         id: port.id,
         width: 6,

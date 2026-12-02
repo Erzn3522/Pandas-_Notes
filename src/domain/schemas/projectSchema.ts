@@ -93,6 +93,16 @@ export const diagramSchema = z.looseObject({
   layout: z.record(z.string(), layoutSchema).default({}),
   boundaryLayout: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).default({}),
   viewport: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).nullable().default(null),
+  portSides: z.record(z.string(), z.enum(['left', 'right'])).default({}),
+  edgeRoutes: z
+    .record(
+      z.string(),
+      z.object({
+        style: z.enum(['bezier', 'orthogonal', 'straight']).default('bezier'),
+        points: z.array(z.object({ x: z.number(), y: z.number() })).default([]),
+      }),
+    )
+    .default({}),
 });
 
 export const profileSchema = z.looseObject({

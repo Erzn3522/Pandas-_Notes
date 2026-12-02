@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, type Edge, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, useStore, type Edge, type EdgeProps } from '@xyflow/react';
+import { edgePath, RouteHandles } from './routeEditing';
 import { AlertTriangle } from 'lucide-react';
 import { accentVar } from '@/components/Icon';
 import { cx } from '@/components/ui';
@@ -15,7 +16,8 @@ const KIND_PREFIX: Record<string, string> = { service: 'srv', action: 'act', tf:
 
 function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected } = props;
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const { d: path, mid } = edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data?.route ?? null);
+  const [labelX, labelY] = [mid.x, mid.y];
   const kind = getInterfaceKind(data?.kind ?? 'data');
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : accentVar(kind.edge.accent);
   const markerColor = data?.issue === 'error' ? 'danger' : selected ? 'accent' : kind.edge.accent;
@@ -37,6 +39,9 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
           opacity: data?.dimmed ? 0.2 : 1,
         }}
       />
+      {selected && data && (
+        <RouteHandles diagramId={data.diagramId} edgeId={data.connectionId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
+      )}
       {showLabel && data?.label && (
         <EdgeLabelRenderer>
           <button
@@ -64,9 +69,11 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
 
 function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data } = props;
-  const [path] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const { d: path } = edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data?.route ?? null);
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--faint)';
   return (
+    <>
+    {selected && data && <RouteHandles diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
     <BaseEdge
       id={id}
       path={path}
@@ -74,6 +81,7 @@ function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
       markerEnd={`url(#hae-arrow-${data?.issue === 'error' ? 'danger' : selected ? 'accent' : 'faint'})`}
       style={{ stroke: color, strokeWidth: selected ? 1.8 : 1.3, strokeDasharray: '4 3' }}
     />
+    </>
   );
 }
 

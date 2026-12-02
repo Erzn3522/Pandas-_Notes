@@ -12,6 +12,7 @@ import {
   insertFragment,
   layoutBoundaryPorts,
   setNodeLayout,
+  setPortSide,
   type Fragment,
 } from '@/domain/operations/operations';
 import { getNodeType } from '@/domain/registry/registry';
@@ -234,6 +235,43 @@ export function alignSelection(mode: AlignMode): void {
         set(l.id, { y: Math.round(y) });
         y += l.height + gap;
       });
+    }
+  });
+}
+
+/**
+ * Put every port of the given nodes on the side facing the component(s) it is connected to
+ * (in the current diagram), so connections stop crossing over their own node.
+ */
+export function autoOrientPorts(nodeIds: Id[]): void {
+  const s = editor();
+  const p = s.project;
+  const dia = s.currentDiagramId;
+  if (!p || !dia) return;
+  const center = (nodeId: Id) => {
+    const l = p.diagrams[dia].layout[nodeId];
+    return l ? l.x + l.width / 2 : null;
+  };
+  const boundaryCenter = (portId: Id) => {
+    const b = p.diagrams[dia].boundaryLayout[portId];
+    return b ? b.x + 115 : null;
+  };
+  s.commit((d) => {
+    for (const nodeId of nodeIds) {
+      const me = center(nodeId);
+      if (me === null) continue;
+      for (const port of Object.values(p.ports).filter((x) => x.nodeId === nodeId)) {
+        const peers: number[] = [];
+        for (const c of Object.values(p.connections)) {
+          if (c.diagramId !== dia) continue;
+          if (c.sourcePortId === port.id) peers.push(center(c.targetNodeId) ?? me);
+          if (c.targetPortId === port.id) peers.push(center(c.sourceNodeId) ?? me);
+        }
+        for (const b of Object.values(p.boundaryBindings)) if (b.diagramId === dia && b.innerPortId === port.id) peers.push(boundaryCenter(b.boundaryPortId) ?? me);
+        if (!peers.length) continue;
+        const avg = peers.reduce((a, x) => a + x, 0) / peers.length;
+        setPortSide(d, port.id, avg < me ? 'left' : 'right');
+      }
     }
   });
 }

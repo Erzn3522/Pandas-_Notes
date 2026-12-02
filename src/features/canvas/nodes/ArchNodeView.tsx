@@ -12,7 +12,7 @@ import type { ArchFlowNode, PortView } from '../flowModel';
 const KIND_TAG: Record<string, string> = { service: 'srv', action: 'act', tf: 'tf', hardware: 'hw', safety: 'safety', config: 'cfg' };
 
 function PortRow({ port, index, nodeWidth }: { port: PortView; index: number; nodeWidth: number }) {
-  const left = port.direction === 'in';
+  const left = port.side === 'left';
   const top = portOffsetY(index);
   const title = [
     `${port.name} (${port.direction})`,
@@ -27,7 +27,7 @@ function PortRow({ port, index, nodeWidth }: { port: PortView; index: number; no
     <>
       <Handle
         id={port.id}
-        type={left ? 'target' : 'source'}
+        type={port.direction === 'in' ? 'target' : 'source'}
         position={left ? Position.Left : Position.Right}
         style={{ top, borderColor: port.ifaceKind ? accentVar(port.accent) : undefined, borderStyle: port.ifaceKind ? 'solid' : 'dashed' }}
         title={title}
@@ -50,8 +50,8 @@ function ArchNodeViewImpl({ id, data, selected, width = 200, height = 72 }: Node
   const { node, def, ports, childCount, hasChildDiagram, issue, profileNames } = data;
   const accent = accentVar(node.style.color ?? def.accent);
   const isSafety = node.tags.some((t) => t.toLowerCase() === 'safety');
-  const leftPorts = ports.filter((p) => p.direction === 'in');
-  const rightPorts = ports.filter((p) => p.direction !== 'in');
+  const leftPorts = ports.filter((p) => p.side === 'left');
+  const rightPorts = ports.filter((p) => p.side === 'right');
   const minHeight = def.showsPorts ? NODE_HEADER_HEIGHT + Math.max(leftPorts.length, rightPorts.length) * PORT_ROW_HEIGHT + 10 : 40;
 
   const resizer = (

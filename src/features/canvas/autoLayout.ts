@@ -1,4 +1,4 @@
-import { setBoundaryPosition, setNodeLayout } from '@/domain/operations/operations';
+import { setBoundaryPosition, setEdgeRoute, setNodeLayout } from '@/domain/operations/operations';
 import { editor } from '@/state/store';
 
 /** Run ELK on the current diagram and apply it as one undoable edit. */
@@ -15,6 +15,8 @@ export async function runAutoLayout(direction: 'RIGHT' | 'DOWN' = 'RIGHT'): Prom
     editor().commit((d) => {
       for (const [id, pos] of Object.entries(res.nodes)) setNodeLayout(d, diagramId, id, pos);
       for (const [portId, pos] of Object.entries(res.boundary)) if (d.diagrams[diagramId]?.boundaryLayout[portId]) setBoundaryPosition(d, diagramId, portId, pos);
+      // Bend points refer to old positions; keep each route's style but drop its points.
+      for (const [edgeId, route] of Object.entries(d.diagrams[diagramId]?.edgeRoutes ?? {})) setEdgeRoute(d, diagramId, edgeId, { style: route.style, points: [] });
     });
     editor().requestFit();
   } catch (e) {

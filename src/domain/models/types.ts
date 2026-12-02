@@ -151,6 +151,15 @@ export interface NodeLayout {
   height: number;
 }
 
+export type PortSide = 'left' | 'right';
+export type RouteStyle = 'bezier' | 'orthogonal' | 'straight';
+
+/** Presentation-only route of a connection: style plus optional waypoints (diagram coordinates). */
+export interface EdgeRoute {
+  style: RouteStyle;
+  points: Array<{ x: number; y: number }>;
+}
+
 export interface Viewport {
   x: number;
   y: number;
@@ -167,6 +176,10 @@ export interface Diagram {
   /** Owner boundary port id -> position of its boundary block inside this diagram. */
   boundaryLayout: Record<Id, { x: number; y: number }>;
   viewport: Viewport | null;
+  /** Port id -> side override (default: inputs left, outputs right). */
+  portSides: Record<Id, PortSide>;
+  /** Connection or binding id -> user-edited route. */
+  edgeRoutes: Record<Id, EdgeRoute>;
 }
 
 export type ProfileKind = 'generic' | 'simulation' | 'hardware' | 'replay' | 'custom';

@@ -1,8 +1,8 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { ArchNode, ArchitectureProject, Id, PortDirection } from '@/domain/models/types';
+import type { ArchNode, ArchitectureProject, EdgeRoute, Id, PortDirection, PortSide } from '@/domain/models/types';
 import { getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getInterfaceKind, getNodeType, type NodeTypeDef } from '@/domain/registry/registry';
-import { BOUNDARY_SIZE, effectiveLayout } from '@/domain/graph/geometry';
+import { BOUNDARY_SIZE, effectiveLayout, portSide } from '@/domain/graph/geometry';
 import { bindingsOfBoundaryPort, connectionLabel, externalPeersOfPort, isDelegatingPort } from '@/domain/interfaces/resolution';
 import { activeNodeIds } from '@/domain/profiles/profiles';
 import type { ValidationIssue } from '@/domain/validation/validation';
@@ -17,6 +17,7 @@ export interface PortView {
   id: Id;
   name: string;
   direction: PortDirection;
+  side: PortSide;
   ifaceName: string | null;
   ifaceKind: string | null;
   dataType: string;
@@ -56,10 +57,14 @@ export interface InterfaceEdgeData extends Record<string, unknown> {
   issue: 'error' | 'warning' | null;
   dimmed: boolean;
   labelMode: 'auto' | 'always' | 'never';
+  diagramId: Id;
+  route: EdgeRoute | null;
 }
 
 export interface BindingEdgeData extends Record<string, unknown> {
   bindingId: Id;
+  diagramId: Id;
+  route: EdgeRoute | null;
   issue: 'error' | 'warning' | null;
 }
 
@@ -131,6 +136,7 @@ export function buildFlow(
         id: port.id,
         name: port.name,
         direction: port.direction,
+        side: portSide(p, port),
         ifaceName: iface?.name ?? null,
         ifaceKind: iface?.kind ?? null,
         dataType: iface?.dataType ?? '',
@@ -216,6 +222,8 @@ export function buildFlow(
         issue: issues.byConnection.get(c.id) ?? null,
         dimmed: active ? !active.has(c.sourceNodeId) || !active.has(c.targetNodeId) : false,
         labelMode: opts.edgeLabels,
+        diagramId,
+        route: dia.edgeRoutes?.[c.id] ?? null,
       } satisfies InterfaceEdgeData,
     });
   }
@@ -233,7 +241,7 @@ export function buildFlow(
       target: isIn ? ip.nodeId : boundaryNodeId(bp.id),
       targetHandle: isIn ? ip.id : BOUNDARY_HANDLE,
       selected: selBindings.has(b.id),
-      data: { bindingId: b.id, issue: issues.byBinding.get(b.id) ?? null } satisfies BindingEdgeData,
+      data: { bindingId: b.id, diagramId, route: dia.edgeRoutes?.[b.id] ?? null, issue: issues.byBinding.get(b.id) ?? null } satisfies BindingEdgeData,
     });
   }
   return { nodes, edges };

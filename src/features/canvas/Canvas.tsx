@@ -16,7 +16,7 @@ import {
 } from '@xyflow/react';
 import { ClipboardPaste, Copy, Layers, LayoutGrid, Maximize, Plus, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import type { Id } from '@/domain/models/types';
-import { bindBoundaryPort, connectPorts, deleteBindings, deleteConnections, instantiateTemplate, reconnect, saveNodeAsTemplate, setBoundaryPosition, setNodeLayout, setViewport } from '@/domain/operations/operations';
+import { bindBoundaryPort, connectPorts, deleteBindings, deleteConnections, instantiateTemplate, reconnect, saveNodeAsTemplate, setEdgeRoute, setBoundaryPosition, setNodeLayout, setViewport } from '@/domain/operations/operations';
 import { getNodeType, listNodeTypes } from '@/domain/registry/registry';
 import { TypeIcon } from '@/components/Icon';
 import { useEditor, editor, EMPTY_SELECTION, type Selection } from '@/state/store';
@@ -24,6 +24,7 @@ import { useValidation } from '@/state/useDerived';
 import {
   addNodeAt,
   addPortToNode,
+  autoOrientPorts,
   connectToNewNode,
   connectToNodeBody,
   copySelection,
@@ -307,6 +308,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
               { label: 'Add output port', onSelect: () => addPortToNode(n.id, 'out') },
             ]
           : []),
+        ...(def.showsPorts ? [{ label: 'Auto-orient ports toward connections', onSelect: () => autoOrientPorts(s.selection.nodeIds.length ? s.selection.nodeIds : [n.id]) }] : []),
         { separator: true, label: '' },
         { label: 'Copy', icon: <Copy size={13} />, shortcut: 'Ctrl/⌘+C', onSelect: () => void copySelection() },
         { label: 'Duplicate', shortcut: 'Ctrl/⌘+D', onSelect: duplicateSelection },
@@ -328,7 +330,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
     const s = editor();
     if (edge.id.startsWith('bind:')) {
       const bId = edge.id.slice(5);
-      setMenu({ x: e.clientX, y: e.clientY, items: [{ label: 'Remove boundary binding', danger: true, icon: <Trash2 size={13} />, onSelect: () => s.commit((d) => deleteBindings(d, [bId])) }] });
+      setMenu({ x: e.clientX, y: e.clientY, items: [...routeMenu(bId), { separator: true, label: '' }, { label: 'Remove boundary binding', danger: true, icon: <Trash2 size={13} />, onSelect: () => s.commit((d) => deleteBindings(d, [bId])) }] });
       return;
     }
     const conn = s.project!.connections[edge.id];
@@ -339,10 +341,29 @@ function Flow({ diagramId }: { diagramId: Id }) {
         { label: 'Inspect connection', onSelect: () => s.setSelection({ ...EMPTY_SELECTION, edgeIds: [edge.id] }) },
         ...(conn?.interfaceId ? [{ label: 'Inspect interface', onSelect: () => s.navigateToInterface(conn.interfaceId!) }] : []),
         { separator: true, label: '' },
+        ...routeMenu(edge.id),
+        { separator: true, label: '' },
         { label: 'Delete connection', danger: true, icon: <Trash2 size={13} />, onSelect: () => s.commit((d) => deleteConnections(d, [edge.id])) },
       ],
     });
   }, []);
+
+  const routeMenu = (edgeId: Id): MenuItem[] => {
+    const cur = editor().project!.diagrams[diagramId]?.edgeRoutes?.[edgeId];
+    const set = (style: 'bezier' | 'orthogonal' | 'straight') =>
+      editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, { style, points: cur?.points ?? [] }));
+    return [
+      {
+        label: 'Route style',
+        children: [
+          { label: `${(cur?.style ?? 'bezier') === 'bezier' ? '✓ ' : ''}Curved`, onSelect: () => set('bezier') },
+          { label: `${cur?.style === 'orthogonal' ? '✓ ' : ''}Orthogonal`, onSelect: () => set('orthogonal') },
+          { label: `${cur?.style === 'straight' ? '✓ ' : ''}Straight`, onSelect: () => set('straight') },
+        ],
+      },
+      { label: 'Reset route (remove bend points)', disabled: !cur, onSelect: () => editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, null)) },
+    ];
+  };
 
   const onNodeDoubleClick = useCallback((_: React.MouseEvent, node: FlowNode) => {
     if (node.type === 'arch') {
