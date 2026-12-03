@@ -1,7 +1,7 @@
 # Hierarchical Architecture Editor
 
 A local-first, browser-based editor for hierarchical software/hardware architectures with structured,
-cross-level interfaces and generated documentation (Mermaid, Markdown, PDF, SVG, JSON).
+cross-level interfaces and generated documentation (Mermaid, Markdown, PDF, SVG, draw.io, JSON).
 Ships with a generic and a ROS 2 template pack. On first start an empty project is created.
 
 No server, no account: projects are stored in your browser (IndexedDB). Export JSON for backups and sharing.
@@ -46,7 +46,7 @@ npm run typecheck
   connected to it; click empty canvas to restore.
 - **Profiles**: choose Simulation / Real hardware / Replay in the toolbar to dim components outside the
   profile; compare profiles from the toolbar.
-- **Export**: Export dialog (Ctrl/⌘+E) for Mermaid, Markdown, SVG, JSON; “Document” opens the print
+- **Export**: Export dialog (Ctrl/⌘+E) for Mermaid, Markdown, SVG, draw.io, JSON; “Document” opens the print
   view — use the browser's Print → Save as PDF.
 - Press `?` for all keyboard shortcuts.
 

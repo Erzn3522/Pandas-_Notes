@@ -29,6 +29,7 @@ Status: ✅ done and verified (unit tests and/or browser E2E) · 🟡 implemente
 
 ## Phase 3 — Documentation
 - ✅ SVG (faithful canvas) export, export previews, profile filtering
+- ✅ draw.io export (page per level, page links, ports, routes, profile layers)
 - ✅ Implementation profiles + comparison view
 - ⬜ Persisting full document-export presets per project (only shared settings persist today)
 

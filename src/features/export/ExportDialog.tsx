@@ -6,13 +6,15 @@ import { exportMermaidScope, mermaidBundleToMarkdown, type MermaidOptions } from
 import { exportMarkdown } from '@/exporters/markdown/markdown';
 import { diagramToSvg, type SvgOptions } from '@/exporters/svg/svg';
 import { exportProjectJson } from '@/exporters/json/json';
+import { exportDrawio, type DrawioOptions } from '@/exporters/drawio/drawio';
+import { projectWithViewports } from '@/state/store';
 import { slugifyFileName, type ExportScope } from '@/exporters/common';
 import { Button, Checkbox, Dialog, Field, Select, Tabs } from '@/components/ui';
 import { editor, useEditor } from '@/state/store';
 import { downloadProjectJson, downloadText, exportProjectFile, supportsFileSystemAccess } from '@/state/projectService';
 import { isDarkTheme, renderMermaid, validateMermaid } from './mermaidRender';
 
-type Format = 'mermaid' | 'markdown' | 'svg' | 'json' | 'pdf';
+type Format = 'mermaid' | 'markdown' | 'svg' | 'drawio' | 'json' | 'pdf';
 
 async function copy(text: string) {
   try {
@@ -40,6 +42,7 @@ export function ExportDialog() {
               { id: 'markdown', label: 'Markdown document' },
               { id: 'pdf', label: 'PDF' },
               { id: 'svg', label: 'SVG (canvas)' },
+              { id: 'drawio', label: 'draw.io' },
               { id: 'json', label: 'JSON project' },
             ]}
           />
@@ -48,6 +51,7 @@ export function ExportDialog() {
           {format === 'mermaid' && <MermaidExport project={project} />}
           {format === 'markdown' && <MarkdownExport project={project} />}
           {format === 'svg' && <SvgExport project={project} />}
+          {format === 'drawio' && <DrawioExport project={project} />}
           {format === 'json' && <JsonExport project={project} />}
           {format === 'pdf' && <PdfExport />}
         </div>
@@ -362,6 +366,98 @@ function PdfExport() {
       >
         <Printer size={13} /> Open print document
       </Button>
+    </div>
+  );
+}
+
+function DrawioExport({ project }: { project: ArchitectureProject }) {
+  const diagramId = useEditor((s) => s.currentDiagramId)!;
+  const selected = useEditor((s) => s.selection.nodeIds);
+  const activeProfile = useEditor((s) => s.activeProfileId);
+  const [scope, setScope] = useState('project');
+  const [opts, setOpts] = useState<Partial<DrawioOptions>>({ includeLegend: true, includeMetadata: true, profileMode: 'all', profileId: activeProfile, theme: 'light' });
+  const [previewId, setPreviewId] = useState<Id | null>(null);
+  const result = useMemo(() => exportDrawio(project, scopeFrom(scope, project, diagramId, selected), opts), [project, scope, diagramId, selected, opts]);
+  const shown = result.pages.find((p) => p.diagramId === previewId) ?? result.pages[0];
+  const svg = useMemo(
+    () => (shown ? diagramToSvg(project, shown.diagramId, { profileId: opts.profileMode === 'filter' ? (opts.profileId ?? null) : null, showLegend: false }) : ''),
+    [project, shown, opts.profileMode, opts.profileId],
+  );
+  const hasProfiles = Object.keys(project.profiles).length > 0;
+  return (
+    <div className="flex h-full">
+      <Sidebar>
+        <div className="text-[12px] text-muted">
+          Editable draw.io file that keeps your canvas layout. Each architecture level is a page; components with internal architecture link to their page.
+        </div>
+        <ScopePicker value={scope} onChange={setScope} />
+        {hasProfiles && (
+          <Field label="Implementation profiles">
+            <Select<NonNullable<DrawioOptions['profileMode']>>
+              ariaLabel="Profiles"
+              value={opts.profileMode ?? 'all'}
+              onChange={(v) => setOpts({ ...opts, profileMode: v })}
+              options={[
+                { value: 'all', label: 'All components' },
+                { value: 'filter', label: 'Only one profile' },
+                { value: 'layers', label: 'One draw.io layer per profile' },
+              ]}
+            />
+          </Field>
+        )}
+        {hasProfiles && opts.profileMode === 'filter' && (
+          <ProfilePicker value={opts.profileId ?? null} onChange={(v) => setOpts({ ...opts, profileId: v })} />
+        )}
+        <Field label="Colors">
+          <Select<NonNullable<DrawioOptions['theme']>>
+            ariaLabel="Colors"
+            value={opts.theme ?? 'light'}
+            onChange={(v) => setOpts({ ...opts, theme: v })}
+            options={[
+              { value: 'light', label: 'Color' },
+              { value: 'mono', label: 'Monochrome (print)' },
+            ]}
+          />
+        </Field>
+        <Checkbox checked={!!opts.includeLegend} onChange={(v) => setOpts({ ...opts, includeLegend: v })} label="Legend" />
+        <Checkbox checked={!!opts.includeMetadata} onChange={(v) => setOpts({ ...opts, includeMetadata: v })} label="Component metadata (Edit Data)" />
+        <div className="mt-auto flex flex-col gap-1.5">
+          <Button
+            variant="primary"
+            disabled={!result.pages.length}
+            onClick={() => {
+              // Include the live viewports so the file matches what is saved.
+              const fresh = exportDrawio(projectWithViewports(project, editor().viewports), scopeFrom(scope, project, diagramId, selected), opts);
+              downloadText(`${slugifyFileName(project.metadata.name)}.drawio`, fresh.xml, 'application/vnd.jgraph.mxfile');
+            }}
+          >
+            <Download size={13} /> Download .drawio
+          </Button>
+          <div className="text-[11px] text-faint">One-way export: changes made in draw.io are not imported back.</div>
+        </div>
+      </Sidebar>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2">
+          {result.pages.map((p) => (
+            <button
+              key={p.diagramId}
+              type="button"
+              onClick={() => setPreviewId(p.diagramId)}
+              className={
+                p.diagramId === shown?.diagramId
+                  ? 'rounded-md bg-accent-soft px-2 py-1 text-[11.5px] text-accent'
+                  : 'rounded-md px-2 py-1 text-[11.5px] text-muted hover:bg-hover hover:text-text'
+              }
+              title={`${p.components} components · ${p.connections} connections`}
+            >
+              {p.name} <span className="text-faint">({p.components})</span>
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto bg-panel-2 p-4">
+          {shown ? <div className="[&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} /> : <div className="text-[12px] text-faint">Nothing to export for this scope.</div>}
+        </div>
+      </div>
     </div>
   );
 }

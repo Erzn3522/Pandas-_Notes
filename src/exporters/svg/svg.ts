@@ -23,7 +23,7 @@ export interface SvgOptions {
 
 export const DEFAULT_SVG_OPTIONS: SvgOptions = { theme: 'light', showPorts: true, showEdgeLabels: true, showTitle: true, showLegend: true, profileId: null, padding: 40 };
 
-const ACCENTS: Record<string, string> = {
+export const ACCENTS: Record<string, string> = {
   indigo: '#4f46e5',
   blue: '#2563eb',
   amber: '#b45309',

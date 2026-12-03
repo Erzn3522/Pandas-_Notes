@@ -62,6 +62,13 @@ deterministic (stable ordering, sorted JSON keys) for Git review.
   optional landscape pages). Chosen over bundling a PDF library or headless server: no server, vector
   diagrams, and Chromium output verified in tests. Trade-off: page-number TOC is not available.
 
+- draw.io (`exporters/drawio`): one-way, layout-faithful `.drawio` file. One page per hierarchy
+  level; decomposed components link to their page (`data:page/id,<diagramId>`), inner pages link
+  up. Ports are child cells of their component and connections attach to ports, so components can
+  be moved in draw.io without losing connections. Cell ids derive from model ids
+  (`n:`, `p:`, `e:`, `b:`, `bd:`), so output is deterministic. Profiles can be filtered or exported
+  as draw.io layers. Changes made in draw.io are not imported back.
+
 ## 7. Routing
 Port sides (left/right override per port) and connection routes (style + waypoints) are
 presentation data stored per diagram, so they never affect the engineering model or Mermaid/Markdown.
