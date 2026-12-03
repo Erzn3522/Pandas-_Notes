@@ -42,8 +42,7 @@ const STATE_QOS = { reliability: 'reliable', durability: 'volatile', history: 'k
 
 const INTERFACES: Record<string, IfSpec> = {
   '/lidar/front/points': { kind: 'topic', type: 'sensor_msgs/msg/PointCloud2', desc: 'Raw front 3D LiDAR point cloud.', fields: { ...SENSOR_QOS, frequency: '10 Hz', frame: 'lidar_front' } },
-  '/lidar/rear/points': { kind: 'topic', type: 'sensor_msgs/msg/PointCloud2', desc: 'Raw rear LiDAR point cloud (optional second LiDAR).', fields: { ...SENSOR_QOS, frequency: '10 Hz', frame: 'lidar_rear' } },
-  '/lidar/merged/points': { kind: 'topic', type: 'sensor_msgs/msg/PointCloud2', desc: 'Front and rear clouds merged in base_link.', fields: { ...SENSOR_QOS, frequency: '10 Hz', frame: 'base_link' } },
+  '/lidar/merged/points': { kind: 'topic', type: 'sensor_msgs/msg/PointCloud2', desc: 'LiDAR clouds merged in base_link. Currently front only; left/right 120° LiDARs planned.', fields: { ...SENSOR_QOS, frequency: '10 Hz', frame: 'base_link' } },
   '/lidar/filtered/points': { kind: 'topic', type: 'sensor_msgs/msg/PointCloud2', desc: 'Cropped, deskewed and voxel-filtered cloud.', fields: { ...SENSOR_QOS, frequency: '10 Hz', frame: 'base_link' } },
   '/imu/data_raw': { kind: 'topic', type: 'sensor_msgs/msg/Imu', desc: 'Raw IMU accelerations and angular rates.', fields: { ...SENSOR_QOS, frequency: '200 Hz', frame: 'imu_link' } },
   '/imu/data': { kind: 'topic', type: 'sensor_msgs/msg/Imu', desc: 'Bias-compensated IMU with orientation estimate.', fields: { ...SENSOR_QOS, frequency: '200 Hz', frame: 'imu_link' } },
@@ -253,7 +252,6 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
   node(HW.dia, 'sensor', 'Front 3D LiDAR', { ...real, shortDescription: 'Physical LiDAR. Model TBD.', fields: { vendor: 'TBD', frame: 'lidar_front', rate: '10 Hz' } }, [
     ['ethernet', 'out', 'hw/lidar_ethernet'],
   ]);
-  ros(HW.dia, 'LiDAR Driver (rear, optional)', 'lidar_rear_driver', { ...real, phase: 'Optional', tags: ['optional'] }, [['points', 'out', '/lidar/rear/points']]);
   ros(HW.dia, 'IMU Driver', 'imu_driver', { ...real, fields: { package: 'TBD vendor driver' } }, [['imu', 'out', '/imu/data_raw']]);
   ros(HW.dia, 'RTK GNSS Driver', 'gnss_driver', { ...real, technologies: ['ublox_dgnss (candidate)'], validationStatus: 'Candidate' }, [
     ['fix', 'out', '/gnss/fix'],
@@ -299,7 +297,6 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
   ]);
   node(HW.dia, 'software', 'rosbag2 Player (MCAP)', { ...replay, technicalName: 'ros2 bag play', technologies: ['rosbag2', 'MCAP'] }, [
     ['lidar_front', 'out', '/lidar/front/points'],
-    ['lidar_rear', 'out', '/lidar/rear/points'],
     ['imu', 'out', '/imu/data_raw'],
     ['gnss', 'out', '/gnss/fix'],
     ['gnss_status', 'out', '/gnss/status'],
@@ -311,7 +308,6 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
   autoConnect(HW.dia);
   expose(HW.id, ['/cmd_vel', 'safety/motor_inhibit'], [
     '/lidar/front/points',
-    '/lidar/rear/points',
     '/imu/data_raw',
     '/gnss/fix',
     '/gnss/status',
@@ -326,7 +322,6 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
   // ───────────── Sensor Processing ─────────────
   ros(SP.dia, 'Multi-LiDAR Fusion', 'pointcloud_merger', { technologies: ['pcl_ros'], algorithms: ['Rigid transform to base_link', 'Timestamp alignment'] }, [
     ['front', 'in', '/lidar/front/points'],
-    ['rear', 'in', '/lidar/rear/points'],
     ['merged', 'out', '/lidar/merged/points'],
   ]);
   ros(SP.dia, 'Point-Cloud Preprocessing', 'pointcloud_preprocessor', { algorithms: ['Crop box', 'Motion deskew (IMU)', 'Voxel grid downsampling', 'Ground/outlier removal'] }, [
@@ -348,7 +343,7 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
     ['points', 'out', '/stereo/points'],
   ]);
   autoConnect(SP.dia);
-  expose(SP.id, ['/lidar/front/points', '/lidar/rear/points', '/imu/data_raw', '/tracks/feedback', '/stereo/left/image_raw', '/stereo/right/image_raw'], [
+  expose(SP.id, ['/lidar/front/points', '/imu/data_raw', '/tracks/feedback', '/stereo/left/image_raw', '/stereo/right/image_raw'], [
     '/lidar/filtered/points',
     '/imu/data',
     '/odometry/track',
@@ -777,7 +772,6 @@ function build(now: string, ids: (p: string) => string): ArchitectureProject {
   addTfRelation(p, { parentFrame: 'odom', childFrame: 'base_link', isStatic: false, publisherNodeId: localEkf, description: 'Continuous local motion.' });
   const rsp = nodeByTech('robot_state_publisher');
   addTfRelation(p, { parentFrame: 'base_link', childFrame: 'lidar_front', publisherNodeId: rsp, translation: '[1.10, 0.00, 1.20] (TBD)', rotation: '[0, 0, 0]', calibrationRef: 'Extrinsic calibration TBD' });
-  addTfRelation(p, { parentFrame: 'base_link', childFrame: 'lidar_rear', publisherNodeId: rsp, translation: 'TBD', rotation: '[0, 0, π]' });
   addTfRelation(p, { parentFrame: 'base_link', childFrame: 'imu_link', publisherNodeId: rsp, translation: '[0.00, 0.00, 0.40]', rotation: '[0, 0, 0]' });
   addTfRelation(p, { parentFrame: 'base_link', childFrame: 'gnss_antenna', publisherNodeId: rsp, translation: '[0.30, 0.00, 1.60] (TBD)' });
   addTfRelation(p, { parentFrame: 'base_link', childFrame: 'stereo_camera', publisherNodeId: rsp, translation: 'TBD', calibrationRef: 'Stereo extrinsics TBD' });
