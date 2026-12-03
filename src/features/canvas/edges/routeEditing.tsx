@@ -60,7 +60,7 @@ function useRouteDrag(diagramId: Id, edgeId: Id, route: EdgeRoute | null) {
  * Invisible wide hit-path over an edge: Alt + press-and-drag anywhere on the line inserts a
  * bend point exactly where it was grabbed and drags it (works for every route style).
  */
-export function AltBendHitPath({ d, diagramId, edgeId, route, source, target }: { d: string; diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt }) {
+export function AltBendHitPath({ d, diagramId, edgeId, route, source, target, binding = false }: { d: string; diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt; binding?: boolean }) {
   const rf = useReactFlow();
   const startDrag = useRouteDrag(diagramId, edgeId, route);
   return (
@@ -76,7 +76,7 @@ export function AltBendHitPath({ d, diagramId, edgeId, route, source, target }: 
         const points = route?.points ?? [];
         const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         const i = bendInsertionIndex([source, ...points, target], at, route?.style ?? 'bezier');
-        editor().setSelection({ edgeIds: [edgeId], nodeIds: [], bindingIds: [], boundaryPortId: null, interfaceId: null });
+        editor().setSelection({ edgeIds: binding ? [] : [edgeId], nodeIds: [], bindingIds: binding ? [edgeId] : [], boundaryPortId: null, interfaceId: null });
         startDrag(e, (p) => [...points.slice(0, i), p, ...points.slice(i)]);
       }}
     />
@@ -100,6 +100,7 @@ export function RouteHandles({ diagramId, edgeId, route, source, target }: { dia
           className="nodrag nopan absolute h-[11px] w-[11px] cursor-move rounded-full border-2 border-accent bg-panel shadow"
           style={{ transform: `translate(-50%, -50%) translate(${pt.x}px, ${pt.y}px)`, pointerEvents: 'all', zIndex: 1001 }}
           title="Drag to move · double-click to remove"
+          onDoubleClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => {
             // Detect the double-click ourselves: the drag started by each press swallows native dblclick.
             const key = `${edgeId}:${i}`;

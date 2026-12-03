@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeftRight, Eye, Layers, Pencil, Plus, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
-import type { ArchNode, Id, PortDirection } from '@/domain/models/types';
+import type { ArchNode, Id, Port, PortDirection } from '@/domain/models/types';
 import { BUILTIN_PHASES, BUILTIN_STATUSES, VALIDATION_STATUSES } from '@/domain/models/types';
 import { getNodeType, listNodeTypes } from '@/domain/registry/registry';
 import {
@@ -14,6 +14,7 @@ import {
   setNodeField,
   setPortInterface,
   setPortSide,
+  reorderPorts,
   updateNode,
   updateParameter,
   updatePort,
@@ -21,7 +22,7 @@ import {
 import { getPortsOfNode, formatDiagramPath } from '@/domain/hierarchy/hierarchy';
 import { bindingsOfBoundaryPort, externalPeersOfPort } from '@/domain/interfaces/resolution';
 import { accentVar, TypeIcon } from '@/components/Icon';
-import { Badge, Button, Checkbox, Field, IconButton, ListEditor, Markdown, Section, Select, TextArea, TextInput } from '@/components/ui';
+import { Badge, Button, Checkbox, cx, Field, IconButton, ListEditor, Markdown, Section, Select, TextArea, TextInput } from '@/components/ui';
 import { editor, useEditor } from '@/state/store';
 import { autoOrientPorts, openOrCreateInternalDiagram } from '@/state/commands';
 import { portSide } from '@/domain/graph/geometry';
@@ -33,6 +34,8 @@ export function NodeInspector({ nodeId }: { nodeId: Id }) {
   const project = useEditor((s) => s.project)!;
   const node = project.nodes[nodeId];
   const [previewDesc, setPreviewDesc] = useState(true);
+  const [dragPort, setDragPort] = useState<Id | null>(null);
+  const [dropTarget, setDropTarget] = useState<Id | null>(null);
   if (!node) return null;
   const def = getNodeType(node.type);
   const has = (s: (typeof def.sections)[number]) => def.sections.includes(s);
@@ -47,6 +50,116 @@ export function NodeInspector({ nodeId }: { nodeId: Id }) {
   const profiles = Object.values(project.profiles);
   const childCount = node.childDiagramId ? Object.values(project.nodes).filter((n) => n.diagramId === node.childDiagramId).length : 0;
 
+  /** Move a port to position `to` within its side group (one undo step). */
+  const moveTo = (group: Port[], portId: Id, to: number) => {
+    const ids = group.map((p) => p.id).filter((id) => id !== portId);
+    ids.splice(Math.max(0, Math.min(to, ids.length)), 0, portId);
+    editor().commit((d) => reorderPorts(d, nodeId, ids));
+  };
+  const renderPort = (port: Port, index: number, group: Port[]) => {
+            const iface = port.interfaceId ? project.interfaces[port.interfaceId] : undefined;
+            const bound = bindingsOfBoundaryPort(project, port.id).length;
+            const peers = externalPeersOfPort(project, port.id);
+            return (
+              <div
+                key={port.id}
+                className={cx('flex flex-col gap-1 rounded-md border p-1.5', dragPort === port.id ? 'border-accent opacity-50' : dropTarget === port.id ? 'border-accent' : 'border-border')}
+                onDragOver={(e) => {
+                  if (!dragPort || !group.some((g) => g.id === dragPort)) return;
+                  e.preventDefault();
+                  setDropTarget(port.id);
+                }}
+                onDragLeave={() => setDropTarget((t) => (t === port.id ? null : t))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragPort && dragPort !== port.id) moveTo(group, dragPort, index);
+                  setDragPort(null);
+                  setDropTarget(null);
+                }}
+              >
+                <div className="flex items-center gap-1">
+                  <span
+                    draggable
+                    title="Drag to reorder"
+                    className="cursor-grab select-none px-0.5 text-[12px] leading-none text-faint hover:text-text active:cursor-grabbing"
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', port.id);
+                      setDragPort(port.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragPort(null);
+                      setDropTarget(null);
+                    }}
+                  >
+                    ⋮⋮
+                  </span>
+                  <div className="flex flex-col">
+                    <button type="button" aria-label="Move up" title="Move up" disabled={index === 0} className="h-3 text-[9px] leading-none text-faint hover:text-text disabled:opacity-25" onClick={() => moveTo(group, port.id, index - 1)}>
+                      ▲
+                    </button>
+                    <button type="button" aria-label="Move down" title="Move down" disabled={index === group.length - 1} className="h-3 text-[9px] leading-none text-faint hover:text-text disabled:opacity-25" onClick={() => moveTo(group, port.id, index + 1)}>
+                      ▼
+                    </button>
+                  </div>
+                  <Select<PortDirection>
+                    ariaLabel="Direction"
+                    className="w-[64px] shrink-0"
+                    value={port.direction}
+                    onChange={(v) =>
+                      editor().commit((d) => {
+                        updatePort(d, port.id, { direction: v });
+                        if (node.childDiagramId) {
+                          delete d.diagrams[node.childDiagramId].boundaryLayout[port.id];
+                          layoutBoundaryPorts(d, node.childDiagramId);
+                        }
+                      })
+                    }
+                    options={[
+                      { value: 'in', label: 'in' },
+                      { value: 'out', label: 'out' },
+                      { value: 'inout', label: 'in/out' },
+                    ]}
+                  />
+                  <TextInput value={port.name} mono onCommit={(v) => v.trim() && editor().commit((d) => updatePort(d, port.id, { name: v.trim() }))} ariaLabel="Port name" />
+                  <IconButton
+                    label={`Port on the ${portSide(project, port)} edge — click to move it to the ${portSide(project, port) === 'left' ? 'right' : 'left'}`}
+                    onClick={() => editor().commit((d) => setPortSide(d, port.id, portSide(project, port) === 'left' ? 'right' : 'left'))}
+                  >
+                    <span className="font-mono text-[10px]">{portSide(project, port) === 'left' ? '◧' : '◨'}</span>
+                  </IconButton>
+                  <IconButton
+                    label="Delete port"
+                    onClick={() => {
+                      const n = peers.length + bound;
+                      if (!n || window.confirm(`Port “${port.name}” has ${n} connection(s)/binding(s), which will be removed.`)) editor().commit((d) => deletePort(d, port.id));
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </IconButton>
+                </div>
+                <div className="flex items-center gap-1">
+                  <InterfacePicker value={port.interfaceId} onChange={(id) => editor().commit((d) => setPortInterface(d, port.id, id))} compact />
+                  {iface && (
+                    <IconButton label="Inspect interface" onClick={() => editor().navigateToInterface(iface.id)}>
+                      <ArrowLeftRight size={13} />
+                    </IconButton>
+                  )}
+                </div>
+                {(peers.length > 0 || bound > 0 || (node.childDiagramId && childCount > 0)) && (
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted">
+                    {peers.map((pe) => (
+                      <NavLink key={pe.connection.id} onClick={() => editor().navigateToNode(pe.peerPort.nodeId)}>
+                        {port.direction === 'in' ? '← ' : '→ '}
+                        {project.nodes[pe.peerPort.nodeId]?.name}
+                      </NavLink>
+                    ))}
+                    {node.childDiagramId && childCount > 0 && (bound ? <Badge tone="ok">bound ×{bound}</Badge> : <Badge tone="warn">unbound</Badge>)}
+                  </div>
+                )}
+              </div>
+            );
+            };
   return (
     <div>
       <InspectorHeader
@@ -136,68 +249,13 @@ export function NodeInspector({ nodeId }: { nodeId: Id }) {
       {has('ports') && def.showsPorts && (
         <Section title="Interfaces / Ports" count={ports.length}>
           {ports.length === 0 && <div className="text-[12px] text-faint">No ports. Add inputs and outputs, then connect them on the canvas.</div>}
-          {ports.map((port) => {
-            const iface = port.interfaceId ? project.interfaces[port.interfaceId] : undefined;
-            const bound = bindingsOfBoundaryPort(project, port.id).length;
-            const peers = externalPeersOfPort(project, port.id);
+          {(['left', 'right'] as const).map((side) => {
+            const group = ports.filter((p) => portSide(project, p) === side);
+            if (!group.length) return null;
             return (
-              <div key={port.id} className="flex flex-col gap-1 rounded-md border border-border p-1.5">
-                <div className="flex items-center gap-1">
-                  <Select<PortDirection>
-                    ariaLabel="Direction"
-                    className="w-[74px] shrink-0"
-                    value={port.direction}
-                    onChange={(v) =>
-                      editor().commit((d) => {
-                        updatePort(d, port.id, { direction: v });
-                        if (node.childDiagramId) {
-                          delete d.diagrams[node.childDiagramId].boundaryLayout[port.id];
-                          layoutBoundaryPorts(d, node.childDiagramId);
-                        }
-                      })
-                    }
-                    options={[
-                      { value: 'in', label: 'in' },
-                      { value: 'out', label: 'out' },
-                      { value: 'inout', label: 'in/out' },
-                    ]}
-                  />
-                  <TextInput value={port.name} mono onCommit={(v) => v.trim() && editor().commit((d) => updatePort(d, port.id, { name: v.trim() }))} ariaLabel="Port name" />
-                  <IconButton
-                    label={`Port on the ${portSide(project, port)} edge — click to move it to the ${portSide(project, port) === 'left' ? 'right' : 'left'}`}
-                    onClick={() => editor().commit((d) => setPortSide(d, port.id, portSide(project, port) === 'left' ? 'right' : 'left'))}
-                  >
-                    <span className="font-mono text-[10px]">{portSide(project, port) === 'left' ? '◧' : '◨'}</span>
-                  </IconButton>
-                  <IconButton
-                    label="Delete port"
-                    onClick={() => {
-                      const n = peers.length + bound;
-                      if (!n || window.confirm(`Port “${port.name}” has ${n} connection(s)/binding(s), which will be removed.`)) editor().commit((d) => deletePort(d, port.id));
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </IconButton>
-                </div>
-                <div className="flex items-center gap-1">
-                  <InterfacePicker value={port.interfaceId} onChange={(id) => editor().commit((d) => setPortInterface(d, port.id, id))} compact />
-                  {iface && (
-                    <IconButton label="Inspect interface" onClick={() => editor().navigateToInterface(iface.id)}>
-                      <ArrowLeftRight size={13} />
-                    </IconButton>
-                  )}
-                </div>
-                {(peers.length > 0 || bound > 0 || (node.childDiagramId && childCount > 0)) && (
-                  <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted">
-                    {peers.map((pe) => (
-                      <NavLink key={pe.connection.id} onClick={() => editor().navigateToNode(pe.peerPort.nodeId)}>
-                        {port.direction === 'in' ? '← ' : '→ '}
-                        {project.nodes[pe.peerPort.nodeId]?.name}
-                      </NavLink>
-                    ))}
-                    {node.childDiagramId && childCount > 0 && (bound ? <Badge tone="ok">bound ×{bound}</Badge> : <Badge tone="warn">unbound</Badge>)}
-                  </div>
-                )}
+              <div key={side} className="flex flex-col gap-1">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wide text-faint">{side === 'left' ? 'Left side' : 'Right side'} ({group.length})</div>
+                {group.map((port, i) => renderPort(port, i, group))}
               </div>
             );
           })}

@@ -299,6 +299,24 @@ export function updatePort(d: P, portId: Id, patch: Partial<Pick<Port, 'name' | 
   touch(d);
 }
 
+/**
+ * Reorder a node's ports (presentation order on the node and in the inspector). Ports listed
+ * in `orderedPortIds` come first in that order; other ports of the node keep their relative
+ * order after them. Unknown ids or ports of other nodes are ignored.
+ */
+export function reorderPorts(d: P, nodeId: Id, orderedPortIds: Id[]): void {
+  requireNode(d, nodeId);
+  const mine = Object.values(d.ports)
+    .filter((p) => p.nodeId === nodeId)
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  const listed = orderedPortIds.filter((id, i) => d.ports[id]?.nodeId === nodeId && orderedPortIds.indexOf(id) === i);
+  const rest = mine.filter((p) => !listed.includes(p.id)).map((p) => p.id);
+  [...listed, ...rest].forEach((id, i) => {
+    d.ports[id].order = i;
+  });
+  touch(d);
+}
+
 export function setPortInterface(d: P, portId: Id, interfaceId: Id | null): void {
   const port = requirePort(d, portId);
   if (interfaceId && !d.interfaces[interfaceId]) throw new DomainError('Unknown interface.');

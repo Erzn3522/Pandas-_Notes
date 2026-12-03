@@ -80,3 +80,35 @@ describe('bend point insertion', () => {
     expect(pointOnDrawnSegment(diag[0], diag[1], 'orthogonal', 0.75)).toEqual({ x: 100, y: 50 });
   });
 });
+
+import { reorderPorts } from './operations/operations';
+import { portRowIndex as rowOf } from './graph/geometry';
+describe('port reordering', () => {
+  function threeOutputs() {
+    return apply(emptyProject(), (d) => {
+      const n = addNode(d, { diagramId: d.rootDiagramId, type: 'software', name: 'N', position: { x: 0, y: 0 } });
+      const a = addPort(d, n, { name: 'a', direction: 'out' });
+      const b = addPort(d, n, { name: 'b', direction: 'out' });
+      const c = addPort(d, n, { name: 'c', direction: 'out' });
+      const i = addPort(d, n, { name: 'i', direction: 'in' });
+      return { n, a, b, c, i };
+    });
+  }
+  it('applies the given order and the node rows follow', () => {
+    const { project: p, result: r } = threeOutputs();
+    const p2 = apply(p, (d) => reorderPorts(d, r.n, [r.c, r.a, r.b])).project;
+    expect([r.a, r.b, r.c].map((id) => rowOf(p2, p2.ports[id]))).toEqual([1, 2, 0]);
+    // Other side keeps its own row numbering.
+    expect(rowOf(p2, p2.ports[r.i])).toBe(0);
+  });
+  it('ignores unknown ids and ports of other nodes, keeping unlisted ports after', () => {
+    const { project: p, result: r } = threeOutputs();
+    const { project: p2, result: other } = apply(p, (d) => {
+      const m = addNode(d, { diagramId: d.rootDiagramId, type: 'software', name: 'M', position: { x: 0, y: 0 } });
+      return addPort(d, m, { name: 'x', direction: 'out' });
+    });
+    const p3 = apply(p2, (d) => reorderPorts(d, r.n, ['nope', other, r.b])).project;
+    expect(p3.ports[other].order).toBe(p2.ports[other].order);
+    expect([r.b, r.a, r.c].map((id) => rowOf(p3, p3.ports[id]))).toEqual([0, 1, 2]);
+  });
+});

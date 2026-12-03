@@ -38,6 +38,8 @@ npm run typecheck
 - **Cross-level interfaces**: inside a subsystem, its public ports appear as boundary blocks. Drag from
   a boundary block to an internal port to bind them. Rename an interface once (Interfaces tab or
   inspector) and every level and export follows.
+- **Ports**: in the inspector, ports are grouped by the side of the component they sit on; drag
+  the ⋮⋮ grip or use ▲/▼ to change their order on the node.
 - **Tidy connections**: right-click a component → “Auto-orient ports toward connections”, or flip a
   single port with the ◧/◨ button in the inspector. Select a connection and drag a “+” (or Alt+drag anywhere on a line) to add bend
   points (drag to move, double-click to remove); choose Curved / Orthogonal / Straight in the

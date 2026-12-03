@@ -84,8 +84,6 @@ function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--faint)';
   return (
     <>
-    {data && <AltBendHitPath d={path} diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
-    {selected && data && <RouteHandles diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
     <BaseEdge
       id={id}
       path={path}
@@ -93,6 +91,9 @@ function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
       markerEnd={`url(#hae-arrow-${data?.issue === 'error' ? 'danger' : selected ? 'accent' : 'faint'})`}
       style={{ stroke: color, strokeWidth: selected ? 1.8 : 1.3, strokeDasharray: '4 3', opacity: data?.dimmed ? 0.2 : 1 }}
     />
+    {/* After BaseEdge so the Alt+drag hit path is on top of React Flow's interaction path. */}
+    {data && <AltBendHitPath binding d={path} diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
+    {selected && data && <RouteHandles diagramId={data.diagramId} edgeId={data.bindingId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />}
     </>
   );
 }

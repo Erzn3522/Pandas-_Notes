@@ -466,6 +466,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
         minZoom={0.08}
         maxZoom={3}
         deleteKeyCode={null}
+        zoomOnDoubleClick={false}
         selectionOnDrag
         panOnDrag={[1]}
         panOnScroll
