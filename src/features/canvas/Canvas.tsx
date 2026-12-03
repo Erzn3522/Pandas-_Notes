@@ -41,6 +41,7 @@ import { BindingEdge, EdgeMarkerDefs, InterfaceEdge } from './edges/InterfaceEdg
 import { BOUNDARY_HANDLE, bindingEdgeId, boundaryNodeId, buildFlow, indexIssues, type FlowNode } from './flowModel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { runAutoLayout } from './autoLayout';
+import { selectAllConnections } from '@/features/inspector/Inspector';
 
 const nodeTypes = { arch: ArchNodeView, boundary: BoundaryNodeView };
 const edgeTypes = { iface: InterfaceEdge, binding: BindingEdge };
@@ -268,6 +269,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
           { label: 'Paste', icon: <ClipboardPaste size={13} />, shortcut: 'Ctrl/⌘+V', onSelect: () => void paste(pos) },
           { separator: true, label: '' },
           { label: 'Select all', shortcut: 'Ctrl/⌘+A', onSelect: selectAll },
+          { label: 'Select all connections', onSelect: selectAllConnections },
           { label: 'Auto layout', icon: <LayoutGrid size={13} />, shortcut: 'Shift+L', onSelect: () => void runAutoLayout() },
           { label: 'Fit to view', icon: <Maximize size={13} />, shortcut: 'Shift+1', onSelect: () => editor().requestFit() },
         ],

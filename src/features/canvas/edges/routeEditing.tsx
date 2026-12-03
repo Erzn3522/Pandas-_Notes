@@ -21,6 +21,7 @@ export function edgePath(sx: number, sy: number, sp: Position, tx: number, ty: n
 }
 
 const snap = (v: number) => Math.round(v / 10) * 10;
+const lastPress = { key: '', t: 0 };
 
 /** Drag helper: updates the route while the pointer moves; the whole drag is one undo step. */
 function useRouteDrag(diagramId: Id, edgeId: Id, route: EdgeRoute | null) {
@@ -36,8 +37,13 @@ function useRouteDrag(diagramId: Id, edgeId: Id, route: EdgeRoute | null) {
         const p = rf.screenToFlowPosition({ x: clientX, y: clientY });
         s.transient((d) => setEdgeRoute(d, diagramId, edgeId, { style, points: makePoints({ x: snap(p.x), y: snap(p.y) }) }));
       };
-      apply(e.clientX, e.clientY);
-      const move = (ev: PointerEvent) => apply(ev.clientX, ev.clientY);
+      const sx = e.clientX, sy = e.clientY;
+      let moved = false;
+      const move = (ev: PointerEvent) => {
+        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+        moved = true;
+        apply(ev.clientX, ev.clientY);
+      };
       const up = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
@@ -94,10 +100,20 @@ export function RouteHandles({ diagramId, edgeId, route, source, target }: { dia
           className="nodrag nopan absolute h-[11px] w-[11px] cursor-move rounded-full border-2 border-accent bg-panel shadow"
           style={{ transform: `translate(-50%, -50%) translate(${pt.x}px, ${pt.y}px)`, pointerEvents: 'all', zIndex: 1001 }}
           title="Drag to move · double-click to remove"
-          onPointerDown={(e) => startDrag(e, (p) => points.map((q, j) => (j === i ? p : q)))}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, { style, points: points.filter((_, j) => j !== i) }));
+          onPointerDown={(e) => {
+            // Detect the double-click ourselves: the drag started by each press swallows native dblclick.
+            const key = `${edgeId}:${i}`;
+            const now = performance.now();
+            if (lastPress.key === key && now - lastPress.t < 400) {
+              lastPress.key = '';
+              e.stopPropagation();
+              e.preventDefault();
+              editor().commit((d) => setEdgeRoute(d, diagramId, edgeId, { style, points: points.filter((_, j) => j !== i) }));
+              return;
+            }
+            lastPress.key = key;
+            lastPress.t = now;
+            startDrag(e, (p) => points.map((q, j) => (j === i ? p : q)));
           }}
         />
       ))}

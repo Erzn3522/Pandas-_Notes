@@ -6,6 +6,7 @@ import { BUILTIN_PACKS } from '@/templates';
 import { Button, Checkbox, Field, IconButton, ListEditor, Section, Select, TextArea, TextInput } from '@/components/ui';
 import { editor, useEditor } from '@/state/store';
 import { InspectorHeader, NavLink } from './shared';
+import { selectAllConnections } from './Inspector';
 
 const PROFILE_KINDS: ProfileKind[] = ['generic', 'simulation', 'hardware', 'replay', 'custom'];
 
@@ -32,6 +33,11 @@ export function ProjectInspector() {
           <NavLink onClick={() => editor().navigateToNode(owner.id)}>Select “{owner.name}” at the parent level</NavLink>
         </Section>
       )}
+      <Section title="Connections at this level">
+        <Button size="sm" onClick={selectAllConnections}>
+          Select all connections (to change route style)
+        </Button>
+      </Section>
       <Section title="Project">
         <Field label="Name">
           <TextInput value={md.name} onCommit={(v) => v.trim() && set({ name: v.trim() })} ariaLabel="Project name" />
