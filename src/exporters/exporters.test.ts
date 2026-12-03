@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildOrchardRobotExample } from '@/templates/ros2/exampleOrchardRobot';
+import { buildOrchardRobotExample } from '@/tests/orchardRobotFixture';
 import { diagramToMermaid, escapeMermaidLabel, exportMermaidScope, MermaidIdAllocator } from './mermaid/mermaid';
 import { exportMarkdown, githubSlug, renderMarkdown } from './markdown/markdown';
 import { buildDocument, tfToMermaid } from './document/documentModel';

@@ -13,7 +13,7 @@ Status: ✅ done and verified (unit tests and/or browser E2E) · 🟡 implemente
 - ✅ JSON export/import with validation and error messages
 - ✅ Mermaid export (scopes, compact/detailed, LR/TB, legend, syntax validated), Markdown export (recursive)
 - ✅ Print document view → PDF (verified via Chromium PDF)
-- ✅ Example project “Autonomous Orchard Robot — ROS 2 Architecture” (8 subsystems, 5 levels, profiles)
+- ✅ Representative multi-level test fixture (src/tests/orchardRobotFixture.ts; not shipped in the app)
 - 🟡 Keyboard shortcuts (macOS ⌘ / Linux Ctrl), align/distribute, nudge
 
 ## Phase 2 — Structured interfaces

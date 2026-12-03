@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { addBackup, deleteProject, getBackup, getProject, listBackups, listProjects, putProject, resetDbConnection } from './db';
-import { buildOrchardRobotExample } from '@/templates/ros2/exampleOrchardRobot';
+import { buildOrchardRobotExample } from '@/tests/orchardRobotFixture';
 import { emptyProject } from '@/tests/fixtures';
 import { exportProjectJson } from '@/exporters/json/json';
 

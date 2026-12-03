@@ -2,7 +2,7 @@
 
 A local-first, browser-based editor for hierarchical software/hardware architectures with structured,
 cross-level interfaces and generated documentation (Mermaid, Markdown, PDF, SVG, JSON).
-Ships with a ROS 2 template pack and the example project **Autonomous Orchard Robot — ROS 2 Architecture**.
+Ships with a generic and a ROS 2 template pack. On first start an empty project is created.
 
 No server, no account: projects are stored in your browser (IndexedDB). Export JSON for backups and sharing.
 
@@ -53,7 +53,7 @@ npm run typecheck
 ## Project layout
 ```
 src/domain      model, schema/migrations, hierarchy, interface resolution, operations, validation, profiles
-src/templates   generic + ros2 template packs, example project
+src/templates   generic + ros2 template packs
 src/exporters   json, mermaid, markdown (+ shared document model), svg
 src/persistence IndexedDB + preferences
 src/state       store (undo/redo), commands, project service (autosave, import/export)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, Download, FilePlus2, FolderOpen, History, Pencil, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FilePlus2, FolderOpen, History, Pencil, Trash2, Upload } from 'lucide-react';
 import { listBackups, listProjects, type ProjectSummary } from '@/persistence/db';
 import { getProject } from '@/persistence/db';
 import { Badge, Button, Dialog, IconButton } from '@/components/ui';
@@ -51,23 +51,15 @@ export function ProjectsDialog() {
             <Upload size={13} /> Import JSON…
           </Button>
           <Button
+            variant="primary"
             onClick={async () => {
               const name = window.prompt('Name of the new project', 'Untitled Architecture');
               if (name === null) return;
-              await createProject('blank', name);
+              await createProject(name);
               close();
             }}
           >
             <FilePlus2 size={13} /> New project
-          </Button>
-          <Button
-            variant="primary"
-            onClick={async () => {
-              await createProject('example');
-              close();
-            }}
-          >
-            <Sparkles size={13} /> New from example
           </Button>
         </>
       }
@@ -169,7 +161,7 @@ export function ProjectsDialog() {
                       if (p.id === current) {
                         const rest = await listProjects();
                         if (rest.length) await openProject(rest[0].id);
-                        else await createProject('blank');
+                        else await createProject();
                       }
                     }}
                   >

@@ -5,7 +5,6 @@ import { loadProject, ProjectLoadError } from '@/domain/schemas/migrations';
 import { addBackup, deleteProject, getBackup, getProject, listProjects, putProject } from '@/persistence/db';
 import { exportProjectJson } from '@/exporters/json/json';
 import { slugifyFileName } from '@/exporters/common';
-import { buildOrchardRobotExample } from '@/templates/ros2/exampleOrchardRobot';
 import { editor, useEditor } from './store';
 
 /** Project lifecycle and local-first persistence orchestration. */
@@ -88,12 +87,9 @@ export async function openProject(id: Id): Promise<boolean> {
   }
 }
 
-export async function createProject(kind: 'blank' | 'example', name?: string): Promise<void> {
+export async function createProject(name?: string): Promise<void> {
   if (editor().saveStatus === 'unsaved') await saveNow('autosave');
-  const p =
-    kind === 'example'
-      ? withNewProjectId(buildOrchardRobotExample(new Date().toISOString()), name)
-      : createEmptyProject(name?.trim() || 'Untitled Architecture');
+  const p = createEmptyProject(name?.trim() || 'Untitled Architecture');
   await putProject(p);
   editor().setProject(p);
   editor().requestFit();
@@ -234,11 +230,11 @@ export function downloadProjectJson(p: ArchitectureProject): void {
   downloadText(`${slugifyFileName(p.metadata.name)}.architecture.json`, exportProjectJson(p), 'application/json');
 }
 
-/** Startup: open the last project, else the most recent, else seed the example project. */
+/** Startup: open the last project, else the most recent, else create an empty project. */
 export async function bootstrap(): Promise<void> {
   const last = editor().prefs.lastProjectId;
   const all = await listProjects();
   if (last && all.some((x) => x.id === last) && (await openProject(last))) return;
   if (all.length && (await openProject(all[0].id))) return;
-  await createProject('example');
+  await createProject();
 }

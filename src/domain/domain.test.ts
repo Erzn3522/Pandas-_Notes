@@ -31,7 +31,7 @@ import { externalPeersOfPort, getInterfaceUsage, resolveDown, resolveUp, unresol
 import { checkInvariants } from './graph/invariants';
 import { validateProject } from './validation/validation';
 import type { ArchitectureProject, Id } from './models/types';
-import { buildOrchardRobotExample } from '@/templates/ros2/exampleOrchardRobot';
+import { buildOrchardRobotExample } from '@/tests/orchardRobotFixture';
 
 /** Build: root[SensorFusion → Navigation], SensorFusion internals [ekf], Navigation internals [controller]. */
 function twoLevel() {

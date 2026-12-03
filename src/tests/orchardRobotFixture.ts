@@ -20,7 +20,8 @@ import { layeredLayout, requiredNodeHeight } from '@/domain/graph/layout';
 import { getNodesInDiagram } from '@/domain/hierarchy/hierarchy';
 
 /**
- * "Autonomous Orchard Robot — ROS 2 Architecture" demonstration project.
+ * TEST FIXTURE (not part of the application bundle): a representative multi-level ROS 2
+ * architecture ("Autonomous Orchard Robot") used by the automated tests.
  *
  * All robotics choices here (technologies, rates, topic names, hardware) are PROVISIONAL
  * example engineering data — not assumptions of the application. Candidate technologies

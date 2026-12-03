@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOrchardRobotExample } from '@/templates/ros2/exampleOrchardRobot';
+import { buildOrchardRobotExample } from '@/tests/orchardRobotFixture';
 import { EMPTY_SELECTION } from '@/state/store';
 import { bindingEdgeId, buildFlow, computeFocus, indexIssues } from './flowModel';
 
