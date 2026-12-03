@@ -24,6 +24,9 @@ Status: ✅ done and verified (unit tests and/or browser E2E) · 🟡 implemente
 - 🟡 Global search (Ctrl/⌘+K)
 - 🟡 ELK auto layout
 
+## Performance
+- ✅ Local drag/resize geometry, viewport outside the project, lookup index, stable render objects, memoized edge paths, deferred shared validation
+
 ## Phase 3 — Documentation
 - ✅ SVG (faithful canvas) export, export previews, profile filtering
 - ✅ Implementation profiles + comparison view

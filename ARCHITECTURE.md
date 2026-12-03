@@ -78,6 +78,23 @@ layered layout is used for seeded data so tests stay synchronous.
 rejected with a clear message. Unknown top-level keys are kept in `extensions`; entity schemas are
 `looseObject` so unknown optional metadata round-trips.
 
+## 10. Interaction performance
+- **Live gestures stay local.** Node/boundary dragging and resizing update React Flow through a
+  local override map in `Canvas.tsx`; the project is written once on drop (one commit = one undo
+  step). Pan/zoom viewports live in `store.viewports` and are merged into the project only when it
+  is saved (`projectWithViewports`). Neither produces new project versions while interacting.
+- **Lookup index.** `domain/graph/projectIndex.ts` builds a WeakMap-cached index (ports by node,
+  port sides/rows, nodes by diagram, connections/bindings by diagram and port) for frozen,
+  non-draft projects. Store projects are deep-frozen (immer), so hot queries are O(1); drafts and
+  mutable objects fall back to scanning and can never read a stale index. An equivalence test
+  checks indexed and scanned answers match for every query.
+- **Stable render objects.** `useStableItems` reuses unchanged React Flow node/edge objects so
+  memoized renderers skip them; edge paths are memoized per endpoint/route.
+- **Deferred validation.** Validation is shared (WeakMap per project version) and recomputed only
+  after edits pause (~250 ms, idle time).
+- Measured (production build, headless Chromium, 80-component fixture): root-level drag frame time
+  p95 33.3 ms → 16.8 ms (no dropped frames at 60 Hz).
+
 ## Known limitations
 - Single-user, single-tab: concurrent edits of one project in two tabs overwrite each other (last save wins).
 - QoS compatibility checks only cover reliability and durability.

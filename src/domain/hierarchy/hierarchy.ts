@@ -1,4 +1,5 @@
 import type { ArchNode, ArchitectureProject, Diagram, Id, Port } from '../models/types';
+import { compareName as compareByName, projectIndex } from '../graph/projectIndex';
 
 /**
  * Hierarchy traversal. The hierarchy is a tree by construction:
@@ -7,10 +8,7 @@ import type { ArchNode, ArchitectureProject, Diagram, Id, Port } from '../models
  * Every function here is defensive against corrupted (cyclic) data and never loops forever.
  */
 
-export function compareByName(a: { name: string; id: string }, b: { name: string; id: string }): number {
-  const n = a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true });
-  return n !== 0 ? n : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
+export { compareName as compareByName } from '../graph/projectIndex';
 
 export function getDiagram(p: ArchitectureProject, diagramId: Id): Diagram | undefined {
   return p.diagrams[diagramId];
@@ -29,6 +27,8 @@ export function getParentDiagramId(p: ArchitectureProject, diagramId: Id): Id | 
 
 /** Nodes placed in a diagram, sorted deterministically by name then id. */
 export function getNodesInDiagram(p: ArchitectureProject, diagramId: Id): ArchNode[] {
+  const ix = projectIndex(p);
+  if (ix) return ix.nodesByDiagram.get(diagramId)?.slice() ?? [];
   return Object.values(p.nodes)
     .filter((n) => n.diagramId === diagramId)
     .sort(compareByName);
@@ -40,6 +40,8 @@ export function getChildNodes(p: ArchitectureProject, nodeId: Id): ArchNode[] {
 }
 
 export function getPortsOfNode(p: ArchitectureProject, nodeId: Id): Port[] {
+  const ix = projectIndex(p);
+  if (ix) return ix.portsByNode.get(nodeId)?.slice() ?? [];
   return Object.values(p.ports)
     .filter((port) => port.nodeId === nodeId)
     .sort((a, b) => a.order - b.order || compareByName(a, b));

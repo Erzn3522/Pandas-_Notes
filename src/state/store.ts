@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { produce } from 'immer';
-import type { ArchitectureProject, Id } from '@/domain/models/types';
+import { freeze, produce } from 'immer';
+import type { ArchitectureProject, Id, Viewport } from '@/domain/models/types';
 import { DomainError } from '@/domain/operations/operations';
 import { getDiagramOwner, getParentDiagramId } from '@/domain/hierarchy/hierarchy';
 import { loadPreferences, savePreferences, type Preferences } from '@/persistence/preferences';
@@ -52,6 +52,12 @@ export interface EditorState {
   selection: Selection;
   selectionByDiagram: Record<Id, Selection>;
   activeProfileId: Id | null;
+  /**
+   * Live viewports per diagram. Kept outside the canonical project so panning/zooming never
+   * creates a new project version (no re-validation, no panel re-renders, no undo entries);
+   * merged into the project when it is saved.
+   */
+  viewports: Record<Id, Viewport>;
   focusRequest: { nodeIds: Id[]; nonce: number } | null;
   fitRequest: number;
 
@@ -86,6 +92,7 @@ export interface EditorState {
   requestFit(): void;
   // ui
   setActiveProfile(id: Id | null): void;
+  setViewportOf(diagramId: Id, viewport: Viewport): void;
   setDialog(d: DialogId): void;
   setDocumentView(v: boolean): void;
   updatePrefs(patch: Partial<Preferences>): void;
@@ -107,6 +114,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
   selection: EMPTY_SELECTION,
   selectionByDiagram: {},
   activeProfileId: null,
+  viewports: {},
   focusRequest: null,
   fitRequest: 0,
   saveStatus: 'idle',
@@ -116,7 +124,9 @@ export const useEditor = create<EditorState>()((set, get) => ({
   documentView: false,
   toasts: [],
 
-  setProject(p, opts) {
+  setProject(input, opts) {
+    // Deep-freeze so the project is treated as immutable (enables the cached lookup index).
+    const p = freeze(input, true);
     set({
       project: p,
       past: opts?.keepHistory ? get().past : [],
@@ -128,6 +138,7 @@ export const useEditor = create<EditorState>()((set, get) => ({
       selection: EMPTY_SELECTION,
       selectionByDiagram: {},
       activeProfileId: null,
+      viewports: {},
       saveStatus: 'saved',
     });
     get().updatePrefs({ lastProjectId: p.id });
@@ -274,6 +285,11 @@ export const useEditor = create<EditorState>()((set, get) => ({
   setActiveProfile(id) {
     set({ activeProfileId: id });
   },
+  setViewportOf(diagramId, viewport) {
+    const cur = get().viewports[diagramId];
+    if (cur && cur.x === viewport.x && cur.y === viewport.y && cur.zoom === viewport.zoom) return;
+    set((s) => ({ viewports: { ...s.viewports, [diagramId]: viewport }, saveStatus: 'unsaved' }));
+  },
   setDialog(d) {
     set({ dialog: d });
   },
@@ -322,3 +338,12 @@ export const editor = () => useEditor.getState();
 
 // Dev/test hook for inspecting state from browser automation. Not present in production builds.
 if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __hae: typeof useEditor }).__hae = useEditor;
+
+/** Project with the live viewports merged in (what gets persisted/exported). */
+export function projectWithViewports(p: ArchitectureProject, viewports: Record<Id, Viewport>): ArchitectureProject {
+  const entries = Object.entries(viewports).filter(([id]) => p.diagrams[id]);
+  if (!entries.length) return p;
+  return produce(p, (d) => {
+    for (const [id, vp] of entries) d.diagrams[id].viewport = vp;
+  });
+}

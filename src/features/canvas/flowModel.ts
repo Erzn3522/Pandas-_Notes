@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
+import { projectIndex } from '@/domain/graph/projectIndex';
 import type { ArchNode, ArchitectureProject, EdgeRoute, Id, PortDirection, PortSide } from '@/domain/models/types';
 import { getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getInterfaceKind, getNodeType, type NodeTypeDef } from '@/domain/registry/registry';
@@ -36,6 +37,8 @@ export interface ArchNodeData extends Record<string, unknown> {
   issue: 'error' | 'warning' | null;
   profileNames: string[];
   dimmed: boolean;
+  /** Exactly this node is selected (shows the node toolbar). */
+  singleSelected: boolean;
 }
 
 export interface BoundaryNodeData extends Record<string, unknown> {
@@ -123,11 +126,13 @@ export function buildFlow(
   const selEdges = new Set(selection.edgeIds);
   const selBindings = new Set(selection.bindingIds);
   const nodes: FlowNode[] = [];
-  const childCounts = new Map<Id, number>();
-  for (const n of Object.values(p.nodes)) {
-    const owner = p.diagrams[n.diagramId]?.ownerNodeId;
-    if (owner) childCounts.set(owner, (childCounts.get(owner) ?? 0) + 1);
-  }
+  const ix = projectIndex(p);
+  const childCounts = ix?.childCount ?? new Map<Id, number>();
+  if (!ix)
+    for (const n of Object.values(p.nodes)) {
+      const owner = p.diagrams[n.diagramId]?.ownerNodeId;
+      if (owner) childCounts.set(owner, (childCounts.get(owner) ?? 0) + 1);
+    }
 
   for (const n of getNodesInDiagram(p, diagramId)) {
     const l = effectiveLayout(p, diagramId, n.id);
@@ -170,6 +175,7 @@ export function buildFlow(
         issue: issues.byNode.get(n.id) ?? null,
         profileNames: n.profileIds.map((id) => p.profiles[id]?.name ?? '?'),
         dimmed,
+        singleSelected: selection.nodeIds.length === 1 && selNodes.has(n.id),
       },
     });
   }
@@ -209,7 +215,7 @@ export function buildFlow(
   }
 
   const edges: Edge[] = [];
-  for (const c of Object.values(p.connections)) {
+  for (const c of ix ? (ix.connectionsByDiagram.get(diagramId) ?? []) : Object.values(p.connections)) {
     if (c.diagramId !== diagramId || !p.nodes[c.sourceNodeId] || !p.nodes[c.targetNodeId]) continue;
     const kind = c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data';
     edges.push({
@@ -233,7 +239,7 @@ export function buildFlow(
       } satisfies InterfaceEdgeData,
     });
   }
-  for (const b of Object.values(p.boundaryBindings)) {
+  for (const b of ix ? (ix.bindingsByDiagram.get(diagramId) ?? []) : Object.values(p.boundaryBindings)) {
     if (b.diagramId !== diagramId) continue;
     const bp = p.ports[b.boundaryPortId];
     const ip = p.ports[b.innerPortId];
@@ -265,8 +271,9 @@ export function computeFocus(p: ArchitectureProject, diagramId: Id, selection: S
   const seedEdges = new Set<string>([...selection.edgeIds, ...selection.bindingIds.map(bindingEdgeId)]);
   if (!seedNodes.size && !seedEdges.size) return null;
   const links: Array<{ id: string; a: string; b: string }> = [];
-  for (const c of Object.values(p.connections)) if (c.diagramId === diagramId) links.push({ id: c.id, a: c.sourceNodeId, b: c.targetNodeId });
-  for (const b of Object.values(p.boundaryBindings)) {
+  const ix = projectIndex(p);
+  for (const c of ix ? (ix.connectionsByDiagram.get(diagramId) ?? []) : Object.values(p.connections)) if (c.diagramId === diagramId) links.push({ id: c.id, a: c.sourceNodeId, b: c.targetNodeId });
+  for (const b of ix ? (ix.bindingsByDiagram.get(diagramId) ?? []) : Object.values(p.boundaryBindings)) {
     if (b.diagramId !== diagramId) continue;
     const ip = p.ports[b.innerPortId];
     if (ip) links.push({ id: bindingEdgeId(b.id), a: boundaryNodeId(b.boundaryPortId), b: ip.nodeId });

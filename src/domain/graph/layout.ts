@@ -1,6 +1,7 @@
 import type { ArchitectureProject, Id } from '../models/types';
 import { getNodesInDiagram } from '../hierarchy/hierarchy';
 import { getNodeType } from '../registry/registry';
+import { projectIndex } from './projectIndex';
 
 export const PORT_ROW_HEIGHT = 22;
 export const NODE_HEADER_HEIGHT = 46;
@@ -13,6 +14,12 @@ export function requiredNodeHeight(p: ArchitectureProject, nodeId: Id): number {
   if (!def.showsPorts) return def.defaultSize.height;
   let ins = 0;
   let outs = 0;
+  const ix = projectIndex(p);
+  if (ix) {
+    for (const port of ix.portsByNode.get(nodeId) ?? []) if (ix.sideOf.get(port.id) === 'left') ins++;
+    outs = (ix.portsByNode.get(nodeId)?.length ?? 0) - ins;
+    return Math.max(def.defaultSize.height, NODE_HEADER_HEIGHT + Math.max(ins, outs) * PORT_ROW_HEIGHT + 10);
+  }
   for (const port of Object.values(p.ports)) {
     if (port.nodeId !== nodeId) continue;
     const side = p.diagrams[n.diagramId]?.portSides?.[port.id] ?? (port.direction === 'in' ? 'left' : 'right');

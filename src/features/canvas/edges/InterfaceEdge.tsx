@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { BaseEdge, EdgeLabelRenderer, useStore, type Edge, type EdgeProps } from '@xyflow/react';
 import { AltBendHitPath, edgePath, RouteHandles } from './routeEditing';
 import { AlertTriangle } from 'lucide-react';
@@ -16,7 +16,11 @@ const KIND_PREFIX: Record<string, string> = { service: 'srv', action: 'act', tf:
 
 function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected } = props;
-  const { d: path, mid } = edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data?.route ?? null);
+  const route = data?.route ?? null;
+  const { d: path, mid } = useMemo(
+    () => edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, route),
+    [sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, route],
+  );
   const [labelX, labelY] = [mid.x, mid.y];
   const kind = getInterfaceKind(data?.kind ?? 'data');
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : accentVar(kind.edge.accent);
@@ -72,7 +76,11 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
 
 function BindingEdgeImpl(props: EdgeProps<Edge<BindingEdgeData>>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data } = props;
-  const { d: path } = edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, data?.route ?? null);
+  const route = data?.route ?? null;
+  const { d: path } = useMemo(
+    () => edgePath(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, route),
+    [sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, route],
+  );
   const color = data?.issue === 'error' ? 'var(--danger)' : selected ? 'var(--accent)' : 'var(--faint)';
   return (
     <>

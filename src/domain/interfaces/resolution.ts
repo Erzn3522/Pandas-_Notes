@@ -1,4 +1,5 @@
 import type { ArchitectureProject, BoundaryBinding, Connection, Id, LogicalInterface, Port } from '../models/types';
+import { projectIndex } from '../graph/projectIndex';
 import { compareByName } from '../hierarchy/hierarchy';
 
 /**
@@ -12,12 +13,16 @@ import { compareByName } from '../hierarchy/hierarchy';
  */
 
 export function bindingsOfBoundaryPort(p: ArchitectureProject, boundaryPortId: Id): BoundaryBinding[] {
+  const ix = projectIndex(p);
+  if (ix) return ix.bindingsByBoundaryPort.get(boundaryPortId)?.slice() ?? [];
   return Object.values(p.boundaryBindings)
     .filter((b) => b.boundaryPortId === boundaryPortId)
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 export function bindingsOfInnerPort(p: ArchitectureProject, innerPortId: Id): BoundaryBinding[] {
+  const ix = projectIndex(p);
+  if (ix) return ix.bindingsByInnerPort.get(innerPortId)?.slice() ?? [];
   return Object.values(p.boundaryBindings)
     .filter((b) => b.innerPortId === innerPortId)
     .sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -25,6 +30,8 @@ export function bindingsOfInnerPort(p: ArchitectureProject, innerPortId: Id): Bo
 
 /** A boundary port is "delegating" when it has bindings into the internal diagram. */
 export function isDelegatingPort(p: ArchitectureProject, portId: Id): boolean {
+  const ix = projectIndex(p);
+  if (ix) return ix.delegating.has(portId);
   return Object.values(p.boundaryBindings).some((b) => b.boundaryPortId === portId);
 }
 
@@ -163,7 +170,8 @@ export interface ExternalPeer {
  */
 export function externalPeersOfPort(p: ArchitectureProject, portId: Id): ExternalPeer[] {
   const out: ExternalPeer[] = [];
-  for (const c of Object.values(p.connections)) {
+  const ix = projectIndex(p);
+  for (const c of ix ? (ix.connectionsByPort.get(portId) ?? []) : Object.values(p.connections)) {
     let peerId: Id | null = null;
     if (c.sourcePortId === portId) peerId = c.targetPortId;
     else if (c.targetPortId === portId) peerId = c.sourcePortId;

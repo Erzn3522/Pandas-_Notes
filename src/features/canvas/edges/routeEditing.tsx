@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { EdgeLabelRenderer, Position, useReactFlow } from '@xyflow/react';
 import type { EdgeRoute, Id } from '@/domain/models/types';
 import { bendInsertionIndex, pointOnDrawnSegment, routePath } from '@/domain/graph/geometry';
@@ -91,7 +91,7 @@ export function RouteHandles({ diagramId, edgeId, route, source, target }: { dia
   const startDrag = useRouteDrag(diagramId, edgeId, route);
   const style = route?.style ?? 'bezier';
   const points = route?.points ?? [];
-  const chain = [source, ...points, target];
+  const chain = useMemo(() => [source, ...points, target], [source.x, source.y, target.x, target.y, points]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <EdgeLabelRenderer>
       {points.map((pt, i) => (

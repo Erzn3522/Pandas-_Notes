@@ -1,6 +1,7 @@
 import type { ArchitectureProject, EdgeRoute, Id, NodeLayout, Port, PortSide } from '../models/types';
 import { getNodeType } from '../registry/registry';
 import { NODE_HEADER_HEIGHT, PORT_ROW_HEIGHT, requiredNodeHeight } from './layout';
+import { projectIndex } from './projectIndex';
 
 /**
  * Canvas geometry shared by the interactive canvas and the SVG exporter so that the
@@ -23,12 +24,16 @@ export function defaultPortSide(port: Port): PortSide {
 
 /** Side of a port on its node, honoring the per-diagram override. */
 export function portSide(p: ArchitectureProject, port: Port): PortSide {
+  const cached = projectIndex(p)?.sideOf.get(port.id);
+  if (cached) return cached;
   const n = p.nodes[port.nodeId];
   return (n && p.diagrams[n.diagramId]?.portSides?.[port.id]) || defaultPortSide(port);
 }
 
 /** Index of a port within its side (stable by order then name). */
 export function portRowIndex(p: ArchitectureProject, port: Port): number {
+  const cached = projectIndex(p)?.rowIndex.get(port.id);
+  if (cached !== undefined) return cached;
   const side = portSide(p, port);
   const peers = Object.values(p.ports)
     .filter((x) => x.nodeId === port.nodeId && portSide(p, x) === side)

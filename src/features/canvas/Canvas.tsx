@@ -16,7 +16,7 @@ import {
 } from '@xyflow/react';
 import { ClipboardPaste, Copy, Layers, LayoutGrid, Maximize, Plus, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import type { Id } from '@/domain/models/types';
-import { bindBoundaryPort, connectPorts, deleteBindings, deleteConnections, instantiateTemplate, reconnect, saveNodeAsTemplate, setEdgeRoute, setBoundaryPosition, setNodeLayout, setViewport } from '@/domain/operations/operations';
+import { bindBoundaryPort, connectPorts, deleteBindings, deleteConnections, instantiateTemplate, reconnect, saveNodeAsTemplate, setEdgeRoute, setBoundaryPosition, setNodeLayout } from '@/domain/operations/operations';
 import { getNodeType, listNodeTypes } from '@/domain/registry/registry';
 import { TypeIcon } from '@/components/Icon';
 import { useEditor, editor, EMPTY_SELECTION, type Selection } from '@/state/store';
@@ -41,6 +41,8 @@ import { BindingEdge, EdgeMarkerDefs, InterfaceEdge } from './edges/InterfaceEdg
 import { BOUNDARY_HANDLE, bindingEdgeId, boundaryNodeId, buildFlow, indexIssues, type FlowNode } from './flowModel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { runAutoLayout } from './autoLayout';
+import { FLUSH_GEOMETRY_EVENT } from './canvasEvents';
+import { useStableItems } from './stableFlow';
 import { selectAllConnections } from '@/features/inspector/Inspector';
 
 const nodeTypes = { arch: ArchNodeView, boundary: BoundaryNodeView };
@@ -49,6 +51,8 @@ export const DND_MIME = 'application/x-hae-node-type';
 export const DND_TEMPLATE_MIME = 'application/x-hae-template';
 
 const isBoundary = (id: string) => id.startsWith('boundary:');
+type Geo = { x?: number; y?: number; width?: number; height?: number };
+
 const boundaryPortOf = (id: string) => id.slice('boundary:'.length);
 
 export function Canvas() {
@@ -75,11 +79,56 @@ function Flow({ diagramId }: { diagramId: Id }) {
   const wrapper = useRef<HTMLDivElement>(null);
 
   const issueIndex = useMemo(() => indexIssues(project, issues), [project, issues]);
-  const { nodes, edges } = useMemo(
+  const { nodes: rawNodes, edges: rawEdges } = useMemo(
     () => buildFlow(project, diagramId, selection, activeProfileId, issueIndex, { edgeLabels: prefs.edgeLabels }),
     [project, diagramId, selection, activeProfileId, issueIndex, prefs.edgeLabels],
   );
-  const initialViewport = useRef(project.diagrams[diagramId]?.viewport ?? null);
+  // Keep object identity for unchanged nodes/edges so memoized renderers skip them.
+  const nodes = useStableItems(rawNodes);
+  const edges = useStableItems(rawEdges);
+  const initialViewport = useRef(editor().viewports[diagramId] ?? project.diagrams[diagramId]?.viewport ?? null);
+
+  // ── live geometry during drag/resize ──
+  // While dragging or resizing, positions/sizes live only here (React Flow gets them directly);
+  // the canonical project is written once when the gesture ends → one undo step, no per-frame
+  // model updates, validation or panel re-renders.
+  const [overrides, setOverrides] = useState<Map<string, Geo>>(() => new Map());
+  const overridesRef = useRef(overrides);
+  const updateOverrides = useCallback((fn: (m: Map<string, Geo>) => void) => {
+    const next = new Map(overridesRef.current);
+    fn(next);
+    overridesRef.current = next;
+    setOverrides(next);
+  }, []);
+  const flushGeometry = useCallback(() => {
+    const pending = overridesRef.current;
+    if (!pending.size) return;
+    overridesRef.current = new Map();
+    setOverrides(overridesRef.current);
+    editor().commit((d) => {
+      for (const [id, g] of pending) {
+        if (isBoundary(id)) {
+          if (g.x !== undefined && g.y !== undefined) setBoundaryPosition(d, diagramId, boundaryPortOf(id), { x: g.x, y: g.y });
+        } else setNodeLayout(d, diagramId, id, g);
+      }
+    });
+  }, [diagramId]);
+  useEffect(() => {
+    // Node resizers (inside node components) signal the end of a resize via this event.
+    const onFlush = () => flushGeometry();
+    window.addEventListener(FLUSH_GEOMETRY_EVENT, onFlush);
+    return () => window.removeEventListener(FLUSH_GEOMETRY_EVENT, onFlush);
+  }, [flushGeometry]);
+  const displayNodes = useMemo(
+    () =>
+      overrides.size
+        ? nodes.map((n) => {
+            const o = overrides.get(n.id);
+            return o ? { ...n, position: { x: o.x ?? n.position.x, y: o.y ?? n.position.y }, width: o.width ?? n.width, height: o.height ?? n.height } : n;
+          })
+        : nodes,
+    [nodes, overrides],
+  );
 
   // ── focus & fit requests ──
   useEffect(() => {
@@ -124,20 +173,21 @@ function Flow({ diagramId }: { diagramId: Id }) {
     (changes: NodeChange<FlowNode>[]) => {
       const selects = changes.filter((c): c is Extract<NodeChange<FlowNode>, { type: 'select' }> => c.type === 'select');
       if (selects.length) applySelect(selects, 'node');
-      const geo = changes.filter((c) => (c.type === 'position' && c.position) || (c.type === 'dimensions' && c.resizing && c.dimensions));
+      const geo = changes.filter(
+        (c): c is Extract<NodeChange<FlowNode>, { type: 'position' | 'dimensions' }> =>
+          (c.type === 'position' && !!c.position) || (c.type === 'dimensions' && !!c.resizing && !!c.dimensions),
+      );
       if (!geo.length) return;
-      editor().transient((d) => {
+      updateOverrides((m) => {
         for (const c of geo) {
-          if (c.type === 'position' && c.position) {
-            if (isBoundary(c.id)) setBoundaryPosition(d, diagramId, boundaryPortOf(c.id), { x: Math.round(c.position.x), y: Math.round(c.position.y) });
-            else setNodeLayout(d, diagramId, c.id, { x: Math.round(c.position.x), y: Math.round(c.position.y) });
-          } else if (c.type === 'dimensions' && c.dimensions && !isBoundary(c.id)) {
-            setNodeLayout(d, diagramId, c.id, { width: Math.round(c.dimensions.width), height: Math.round(c.dimensions.height) });
-          }
+          const cur = m.get(c.id) ?? {};
+          if (c.type === 'position' && c.position) m.set(c.id, { ...cur, x: Math.round(c.position.x), y: Math.round(c.position.y) });
+          else if (c.type === 'dimensions' && c.dimensions && !isBoundary(c.id))
+            m.set(c.id, { ...cur, width: Math.round(c.dimensions.width), height: Math.round(c.dimensions.height) });
         }
       });
     },
-    [applySelect, diagramId],
+    [applySelect, updateOverrides],
   );
 
   const onEdgesChange = useCallback(
@@ -222,7 +272,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
   // ── viewport ──
   const onMoveEnd = useCallback(
     (_: unknown, vp: { x: number; y: number; zoom: number }) => {
-      editor().transient((d) => setViewport(d, diagramId, { x: Math.round(vp.x), y: Math.round(vp.y), zoom: Math.round(vp.zoom * 1000) / 1000 }));
+      editor().setViewportOf(diagramId, { x: Math.round(vp.x), y: Math.round(vp.y), zoom: Math.round(vp.zoom * 1000) / 1000 });
     },
     [diagramId],
   );
@@ -387,7 +437,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
     <div ref={wrapper} className="relative h-full w-full" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <EdgeMarkerDefs />
       <ReactFlow<FlowNode, Edge>
-        nodes={nodes}
+        nodes={displayNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -397,10 +447,8 @@ function Flow({ diagramId }: { diagramId: Id }) {
         onConnectEnd={onConnectEnd}
         onReconnect={onReconnect}
         isValidConnection={isValidConnection}
-        onNodeDragStart={() => editor().beginGesture()}
-        onNodeDragStop={() => editor().endGesture()}
-        onSelectionDragStart={() => editor().beginGesture()}
-        onSelectionDragStop={() => editor().endGesture()}
+        onNodeDragStop={flushGeometry}
+        onSelectionDragStop={flushGeometry}
         onNodeDoubleClick={onNodeDoubleClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
         onPaneContextMenu={onPaneContextMenu}

@@ -5,7 +5,7 @@ import { loadProject, ProjectLoadError } from '@/domain/schemas/migrations';
 import { addBackup, deleteProject, getBackup, getProject, listProjects, putProject } from '@/persistence/db';
 import { exportProjectJson } from '@/exporters/json/json';
 import { slugifyFileName } from '@/exporters/common';
-import { editor, useEditor } from './store';
+import { editor, projectWithViewports, useEditor } from './store';
 
 /** Project lifecycle and local-first persistence orchestration. */
 
@@ -22,8 +22,10 @@ function withNewProjectId(p: ArchitectureProject, name?: string): ArchitecturePr
 }
 
 export async function saveNow(reason = 'manual'): Promise<void> {
-  const p = editor().project;
-  if (!p) return;
+  const current = editor().project;
+  const viewports = editor().viewports;
+  if (!current) return;
+  const p = projectWithViewports(current, viewports);
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   editor().setSaveStatus('saving');
@@ -35,7 +37,7 @@ export async function saveNow(reason = 'manual'): Promise<void> {
         lastBackupAt = Date.now();
       }
       // Only mark saved if nothing changed while writing.
-      if (editor().project === p) editor().setSaveStatus('saved', new Date().toISOString());
+      if (editor().project === current && editor().viewports === viewports) editor().setSaveStatus('saved', new Date().toISOString());
       else scheduleSave();
     } catch (e) {
       console.error(e);
@@ -56,6 +58,7 @@ export function startAutosave(): () => void {
   const unsub = useEditor.subscribe((s, prev) => {
     if (s.project && prev.project && s.project !== prev.project && s.project.id === prev.project.id && !s.gestureBase) scheduleSave();
     if (s.project && prev.gestureBase && !s.gestureBase && s.project !== prev.gestureBase) scheduleSave();
+    if (s.project && s.viewports !== prev.viewports && s.project === prev.project) scheduleSave();
   });
   const flush = () => {
     if (saveTimer) void saveNow('autosave');
@@ -226,7 +229,8 @@ export async function pickTextFile(accept = '.json,application/json'): Promise<s
   });
 }
 
-export function downloadProjectJson(p: ArchitectureProject): void {
+export function downloadProjectJson(input: ArchitectureProject): void {
+  const p = input.id === editor().project?.id ? projectWithViewports(input, editor().viewports) : input;
   downloadText(`${slugifyFileName(p.metadata.name)}.architecture.json`, exportProjectJson(p), 'application/json');
 }
 

@@ -6,8 +6,8 @@ import { cx, Markdown } from '@/components/ui';
 import { NODE_HEADER_HEIGHT, PORT_ROW_HEIGHT } from '@/domain/graph/layout';
 import { portOffsetY } from '@/domain/graph/geometry';
 import { addPortToNode, deleteSelection, duplicateSelection, openOrCreateInternalDiagram } from '@/state/commands';
-import { editor } from '@/state/store';
 import type { ArchFlowNode, PortView } from '../flowModel';
+import { FLUSH_GEOMETRY_EVENT } from '../canvasEvents';
 
 const KIND_TAG: Record<string, string> = { service: 'srv', action: 'act', tf: 'tf', hardware: 'hw', safety: 'safety', config: 'cfg' };
 
@@ -59,8 +59,7 @@ function ArchNodeViewImpl({ id, data, selected, width = 200, height = 72 }: Node
       isVisible={selected}
       minWidth={120}
       minHeight={Math.max(40, minHeight)}
-      onResizeStart={() => editor().beginGesture()}
-      onResizeEnd={() => editor().endGesture()}
+      onResizeEnd={() => window.dispatchEvent(new Event(FLUSH_GEOMETRY_EVENT))}
       lineStyle={{ borderColor: 'transparent' }}
     />
   );
@@ -98,7 +97,7 @@ function ArchNodeViewImpl({ id, data, selected, width = 200, height = 72 }: Node
   return (
     <>
       {resizer}
-      <NodeToolbar isVisible={selected && editor().selection.nodeIds.length === 1} position={Position.Top} offset={8}>
+      <NodeToolbar isVisible={selected && data.singleSelected} position={Position.Top} offset={8}>
         <div className="flex items-center gap-0.5 rounded-md border border-border bg-panel p-0.5 shadow-md">
           {def.canContainDiagram && (
             <ToolbarBtn label={hasChildDiagram ? 'Open internal architecture (Enter)' : 'Create internal architecture'} onClick={() => openOrCreateInternalDiagram(id)}>

@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleDashed, Loader2, TriangleAlert } from 'lucide-react';
 import { getDiagramDepth } from '@/domain/hierarchy/hierarchy';
 import { useEditor } from '@/state/store';
+import { projectIndex } from '@/domain/graph/projectIndex';
 
 export function StatusBar() {
   const project = useEditor((s) => s.project)!;
@@ -9,8 +10,9 @@ export function StatusBar() {
   const saveStatus = useEditor((s) => s.saveStatus);
   const lastSavedAt = useEditor((s) => s.lastSavedAt);
   const profile = useEditor((s) => s.activeProfileId);
-  const nodesHere = Object.values(project.nodes).filter((n) => n.diagramId === diagramId).length;
-  const connsHere = Object.values(project.connections).filter((c) => c.diagramId === diagramId).length;
+  const ix = projectIndex(project);
+  const nodesHere = ix ? (ix.nodesByDiagram.get(diagramId)?.length ?? 0) : Object.values(project.nodes).filter((n) => n.diagramId === diagramId).length;
+  const connsHere = ix ? (ix.connectionsByDiagram.get(diagramId)?.length ?? 0) : Object.values(project.connections).filter((c) => c.diagramId === diagramId).length;
   const selCount = sel.nodeIds.length + sel.edgeIds.length + sel.bindingIds.length + (sel.boundaryPortId ? 1 : 0);
   return (
     <footer className="flex h-6 shrink-0 items-center gap-4 border-t border-border bg-panel px-3 text-[11px] text-muted">
