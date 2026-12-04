@@ -9,6 +9,8 @@ export interface Preferences {
   edgeLabels: 'auto' | 'always' | 'never';
   /** Show parallel connections between the same two components as one line. */
   bundleEdges: boolean;
+  /** Port placement used by auto layout: keep / inputs left–outputs right / free. */
+  portPlacement: 'keep' | 'standard' | 'free';
 }
 
 const KEY = 'hae.preferences';
@@ -20,6 +22,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   snapToGrid: true,
   edgeLabels: 'auto',
   bundleEdges: false,
+  portPlacement: 'standard',
 };
 
 export function loadPreferences(): Preferences {

@@ -27,7 +27,7 @@ import { Button, IconButton, Select, TextInput } from '@/components/ui';
 import { editor, useEditor } from '@/state/store';
 import { useValidation } from '@/state/useDerived';
 import { saveNow } from '@/state/projectService';
-import { runAutoLayout } from '@/features/canvas/autoLayout';
+import { PORT_PLACEMENT_LABELS, runAutoLayout } from '@/features/canvas/autoLayout';
 import { MOD } from './shortcuts';
 import { useState } from 'react';
 import { ContextMenu } from '@/features/canvas/ContextMenu';
@@ -95,7 +95,11 @@ export function Toolbar() {
           onClose={() => setLayoutMenu(null)}
           items={[
             { label: 'Auto layout', shortcut: 'Shift+L', onSelect: () => void runAutoLayout() },
-            { label: 'Auto layout + optimize ports', shortcut: 'Alt+Shift+L', onSelect: () => void runAutoLayout({ optimizePorts: true }) },
+            { separator: true, label: '' },
+            ...(Object.keys(PORT_PLACEMENT_LABELS) as Array<keyof typeof PORT_PLACEMENT_LABELS>).map((mode) => ({
+              label: `${prefs.portPlacement === mode ? '● ' : '○ '}Ports: ${PORT_PLACEMENT_LABELS[mode]}`,
+              onSelect: () => editor().updatePrefs({ portPlacement: mode }),
+            })),
           ]}
         />
       )}

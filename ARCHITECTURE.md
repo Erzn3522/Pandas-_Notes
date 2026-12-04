@@ -79,12 +79,14 @@ when their connection disappears; auto-layout keeps each route's style but drops
 ## 8. Layout
 ELK (layered, port-aware, **orthogonal edge routing**) for interactive auto-layout, lazy-loaded.
 ELK's routes are stored as `edgeRoutes` (style `orthogonal` + bend points), so the canvas, SVG and
-draw.io all draw the same paths. Optional port optimization runs a first ELK pass with free ports,
-applies the chosen sides/order, then routes against the real port geometry. Cycle breaking follows
+draw.io all draw the same paths. Port placement has three modes: *keep*, *standard* (inputs left,
+outputs right; a first ELK pass with `FIXED_SIDE` ports picks the order) and *free* (first pass
+with `FREE` ports picks sides and order); the chosen sides/order are applied, then a final pass
+routes against the real port geometry. Cycle breaking follows
 a producer-first node order so repeated runs keep a stable left-to-right flow. In bundle mode the
 components are arranged with the real connections first, then bundles are routed with interactive
-layering. On the example's root level crossings drop from 103 (positions only) to 22 (routes + port
-optimization) and 4 (with bundling). A small deterministic layered layout is used for seeded data.
+layering. On the example's root level: positions only 103 crossings; keep 59; standard 31 (7 bundled);
+free 22 (4 bundled). A small deterministic layered layout is used for seeded data.
 
 Bundles (`domain/graph/bundles.ts`) are a derived view: connections between the same ordered pair of
 components are drawn as one line; the model is unchanged and selecting the line selects its members.

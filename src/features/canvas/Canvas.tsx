@@ -326,7 +326,6 @@ function Flow({ diagramId }: { diagramId: Id }) {
           { label: 'Select all', shortcut: 'Ctrl/⌘+A', onSelect: selectAll },
           { label: 'Select all connections', onSelect: selectAllConnections },
           { label: 'Auto layout', icon: <LayoutGrid size={13} />, shortcut: 'Shift+L', onSelect: () => void runAutoLayout() },
-          { label: 'Auto layout + optimize ports', icon: <LayoutGrid size={13} />, shortcut: 'Alt+Shift+L', onSelect: () => void runAutoLayout({ optimizePorts: true }) },
           { label: 'Fit to view', icon: <Maximize size={13} />, shortcut: 'Shift+1', onSelect: () => editor().requestFit() },
         ],
       });

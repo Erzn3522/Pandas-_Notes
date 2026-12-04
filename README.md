@@ -41,9 +41,10 @@ npm run typecheck
 - **Ports**: in the inspector, ports are grouped by the side of the component they sit on; drag
   the ⋮⋮ grip or use ▲/▼ to change their order on the node.
 - **Auto layout**: Shift+L arranges the current level and routes every connection orthogonally
-  (routes are saved, so SVG and draw.io exports match). Alt+Shift+L also optimizes port sides and
-  order to minimize crossings. The toolbar's bundle button shows parallel connections between the
-  same two components as one line (also available for SVG/draw.io export).
+  (routes are saved, so SVG and draw.io exports match). The layout menu (toolbar ⊞▾) sets how ports
+  are placed — *Keep* (no port changes), *Inputs left, outputs right* (order optimized within each
+  side) or *Free* (sides and order chosen for the fewest crossings); the choice is remembered. The
+  bundle button shows parallel connections between two components as one line (also for SVG/draw.io).
 - **Tidy connections**: right-click a component → “Auto-orient ports toward connections”, or flip a
   single port with the ◧/◨ button in the inspector. Select a connection and drag a “+” (or Alt+drag anywhere on a line) to add bend
   points (drag to move, double-click to remove); choose Curved / Orthogonal / Straight in the
