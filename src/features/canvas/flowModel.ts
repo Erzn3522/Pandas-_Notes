@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import { projectIndex } from '@/domain/graph/projectIndex';
+import { bundleConnections, bundleLabel } from '@/domain/graph/bundles';
 import type { ArchNode, ArchitectureProject, EdgeRoute, Id, PortDirection, PortSide } from '@/domain/models/types';
 import { getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getInterfaceKind, getNodeType, type NodeTypeDef } from '@/domain/registry/registry';
@@ -62,6 +63,9 @@ export interface InterfaceEdgeData extends Record<string, unknown> {
   labelMode: 'auto' | 'always' | 'never';
   diagramId: Id;
   route: EdgeRoute | null;
+  /** For bundled lines: the member connection ids (selecting the line selects them). */
+  members?: Id[];
+  tooltip?: string;
 }
 
 export interface BindingEdgeData extends Record<string, unknown> {
@@ -113,7 +117,7 @@ export function buildFlow(
   selection: Selection,
   activeProfileId: Id | null,
   issues: IssueIndex,
-  opts: { edgeLabels: 'auto' | 'always' | 'never' },
+  opts: { edgeLabels: 'auto' | 'always' | 'never'; bundle?: boolean },
 ): { nodes: FlowNode[]; edges: Edge[] } {
   const dia = p.diagrams[diagramId];
   if (!dia) return { nodes: [], edges: [] };
@@ -215,8 +219,38 @@ export function buildFlow(
   }
 
   const edges: Edge[] = [];
+  const bundled = new Set<Id>();
+  if (opts.bundle) {
+    for (const b of bundleConnections(p, diagramId).bundles) {
+      b.connectionIds.forEach((id) => bundled.add(id));
+      const kinds = Object.keys(b.kinds);
+      const memberIssues = b.connectionIds.map((id) => issues.byConnection.get(id)).filter(Boolean);
+      edges.push({
+        id: b.id,
+        type: 'iface',
+        source: b.sourceNodeId,
+        sourceHandle: `bundle-${b.sourceSide === 'left' ? 'l' : 'r'}`,
+        target: b.targetNodeId,
+        targetHandle: `bundle-${b.targetSide === 'left' ? 'l' : 'r'}`,
+        selected: b.connectionIds.every((id) => selEdges.has(id)),
+        reconnectable: false,
+        data: {
+          connectionId: b.id,
+          label: bundleLabel(b, (k) => getInterfaceKind(k).label),
+          kind: kinds.length === 1 ? kinds[0] : 'data',
+          issue: memberIssues.includes('error') ? 'error' : memberIssues.length ? 'warning' : null,
+          dimmed: (active ? !active.has(b.sourceNodeId) || !active.has(b.targetNodeId) : false) || (!!focus && !b.connectionIds.some((id) => focus.edges.has(id))),
+          labelMode: opts.edgeLabels,
+          diagramId,
+          route: dia.edgeRoutes?.[b.id] ?? null,
+          members: b.connectionIds,
+          tooltip: b.connectionIds.map((id) => connectionLabel(p, p.connections[id])).join('\n'),
+        } satisfies InterfaceEdgeData,
+      });
+    }
+  }
   for (const c of ix ? (ix.connectionsByDiagram.get(diagramId) ?? []) : Object.values(p.connections)) {
-    if (c.diagramId !== diagramId || !p.nodes[c.sourceNodeId] || !p.nodes[c.targetNodeId]) continue;
+    if (c.diagramId !== diagramId || !p.nodes[c.sourceNodeId] || !p.nodes[c.targetNodeId] || bundled.has(c.id)) continue;
     const kind = c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data';
     edges.push({
       id: c.id,

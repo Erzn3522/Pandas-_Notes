@@ -285,7 +285,8 @@ function MarkdownExport({ project }: { project: ArchitectureProject }) {
 
 function SvgExport({ project }: { project: ArchitectureProject }) {
   const diagramId = useEditor((s) => s.currentDiagramId)!;
-  const [opts, setOpts] = useState<Partial<SvgOptions>>({ theme: 'light', showLegend: true, showEdgeLabels: true, showPorts: true, showTitle: true });
+  const bundlePrefSvg = useEditor((s) => s.prefs.bundleEdges);
+  const [opts, setOpts] = useState<Partial<SvgOptions>>({ theme: 'light', showLegend: true, showEdgeLabels: true, showPorts: true, showTitle: true, bundleParallel: bundlePrefSvg });
   const svg = useMemo(() => diagramToSvg(project, diagramId, opts), [project, diagramId, opts]);
   const owner = getDiagramOwner(project, diagramId);
   return (
@@ -307,6 +308,7 @@ function SvgExport({ project }: { project: ArchitectureProject }) {
         <Checkbox checked={!!opts.showPorts} onChange={(v) => setOpts({ ...opts, showPorts: v })} label="Port labels" />
         <Checkbox checked={!!opts.showEdgeLabels} onChange={(v) => setOpts({ ...opts, showEdgeLabels: v })} label="Interface labels" />
         <Checkbox checked={!!opts.showLegend} onChange={(v) => setOpts({ ...opts, showLegend: v })} label="Legend" />
+        <Checkbox checked={!!opts.bundleParallel} onChange={(v) => setOpts({ ...opts, bundleParallel: v })} label="Bundle parallel connections" />
         <Checkbox checked={!!opts.showTitle} onChange={(v) => setOpts({ ...opts, showTitle: v })} label="Title" />
         <div className="mt-auto">
           <Button variant="primary" className="w-full" onClick={() => downloadText(`${slugifyFileName(owner?.name ?? project.metadata.name)}.svg`, svg, 'image/svg+xml')}>
@@ -375,13 +377,14 @@ function DrawioExport({ project }: { project: ArchitectureProject }) {
   const selected = useEditor((s) => s.selection.nodeIds);
   const activeProfile = useEditor((s) => s.activeProfileId);
   const [scope, setScope] = useState('project');
-  const [opts, setOpts] = useState<Partial<DrawioOptions>>({ includeLegend: true, includeMetadata: true, profileMode: 'all', profileId: activeProfile, theme: 'light' });
+  const bundlePref = useEditor((s) => s.prefs.bundleEdges);
+  const [opts, setOpts] = useState<Partial<DrawioOptions>>({ includeLegend: true, includeMetadata: true, profileMode: 'all', profileId: activeProfile, theme: 'light', bundleParallel: bundlePref });
   const [previewId, setPreviewId] = useState<Id | null>(null);
   const result = useMemo(() => exportDrawio(project, scopeFrom(scope, project, diagramId, selected), opts), [project, scope, diagramId, selected, opts]);
   const shown = result.pages.find((p) => p.diagramId === previewId) ?? result.pages[0];
   const svg = useMemo(
-    () => (shown ? diagramToSvg(project, shown.diagramId, { profileId: opts.profileMode === 'filter' ? (opts.profileId ?? null) : null, showLegend: false }) : ''),
-    [project, shown, opts.profileMode, opts.profileId],
+    () => (shown ? diagramToSvg(project, shown.diagramId, { profileId: opts.profileMode === 'filter' ? (opts.profileId ?? null) : null, showLegend: false, bundleParallel: !!opts.bundleParallel }) : ''),
+    [project, shown, opts.profileMode, opts.profileId, opts.bundleParallel],
   );
   const hasProfiles = Object.keys(project.profiles).length > 0;
   return (
@@ -419,6 +422,7 @@ function DrawioExport({ project }: { project: ArchitectureProject }) {
             ]}
           />
         </Field>
+        <Checkbox checked={!!opts.bundleParallel} onChange={(v) => setOpts({ ...opts, bundleParallel: v })} label="Bundle parallel connections" />
         <Checkbox checked={!!opts.includeLegend} onChange={(v) => setOpts({ ...opts, includeLegend: v })} label="Legend" />
         <Checkbox checked={!!opts.includeMetadata} onChange={(v) => setOpts({ ...opts, includeMetadata: v })} label="Component metadata (Edit Data)" />
         <div className="mt-auto flex flex-col gap-1.5">

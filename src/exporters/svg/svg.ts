@@ -1,7 +1,8 @@
 import type { ArchitectureProject, Id } from '@/domain/models/types';
 import { getDiagramOwner, formatDiagramPath, getNodesInDiagram, getPortsOfNode } from '@/domain/hierarchy/hierarchy';
 import { getInterfaceKind, getNodeType } from '@/domain/registry/registry';
-import { BOUNDARY_SIZE, boundaryAnchor, effectiveLayout, portAnchor, portOffsetY, portRowIndex, portSide, routePath } from '@/domain/graph/geometry';
+import { bundleConnections, bundleLabel } from '@/domain/graph/bundles';
+import { BOUNDARY_SIZE, boundaryAnchor, bundleAnchor, effectiveLayout, portAnchor, portOffsetY, portRowIndex, portSide, routePath } from '@/domain/graph/geometry';
 import { externalPeersOfPort } from '@/domain/interfaces/resolution';
 import { isNodeActiveInProfile } from '@/domain/profiles/profiles';
 import { connectionLabel } from '@/domain/interfaces/resolution';
@@ -12,6 +13,8 @@ import { connectionLabel } from '@/domain/interfaces/resolution';
  */
 
 export interface SvgOptions {
+  /** Draw parallel connections between the same two components as one line. */
+  bundleParallel: boolean;
   theme: 'light' | 'dark' | 'mono';
   showPorts: boolean;
   showEdgeLabels: boolean;
@@ -21,7 +24,7 @@ export interface SvgOptions {
   padding: number;
 }
 
-export const DEFAULT_SVG_OPTIONS: SvgOptions = { theme: 'light', showPorts: true, showEdgeLabels: true, showTitle: true, showLegend: true, profileId: null, padding: 40 };
+export const DEFAULT_SVG_OPTIONS: SvgOptions = { bundleParallel: false, theme: 'light', showPorts: true, showEdgeLabels: true, showTitle: true, showLegend: true, profileId: null, padding: 40 };
 
 export const ACCENTS: Record<string, string> = {
   indigo: '#4f46e5',
@@ -118,28 +121,44 @@ export function diagramToSvg(p: ArchitectureProject, diagramId: Id, options: Par
   const edgeParts: string[] = [];
   const labelParts: string[] = [];
   const usedKinds = new Set<string>();
-  for (const c of Object.values(p.connections).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (c.diagramId !== diagramId || !visible.has(c.sourceNodeId) || !visible.has(c.targetNodeId)) continue;
-    const a = portAnchor(p, diagramId, c.sourcePortId);
-    const b = portAnchor(p, diagramId, c.targetPortId);
+  // Lines to draw: individual connections, or bundles + remaining singles.
+  type Line = { id: string; kindId: string; a: ReturnType<typeof portAnchor>; b: ReturnType<typeof portAnchor>; label: string; extra: number };
+  const lines: Line[] = [];
+  const kindOf = (c: (typeof p.connections)[string]) => (c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data');
+  if (o.bundleParallel) {
+    const { bundles, singles } = bundleConnections(p, diagramId);
+    for (const bd of bundles) {
+      if (!visible.has(bd.sourceNodeId) || !visible.has(bd.targetNodeId)) continue;
+      const kinds = Object.keys(bd.kinds);
+      kinds.forEach((k) => usedKinds.add(k));
+      lines.push({ id: bd.id, kindId: kinds.length === 1 ? kinds[0] : 'data', a: bundleAnchor(p, diagramId, bd.sourceNodeId, bd.sourceSide), b: bundleAnchor(p, diagramId, bd.targetNodeId, bd.targetSide), label: bundleLabel(bd, (k) => getInterfaceKind(k).label), extra: 1.2 });
+    }
+    for (const c of singles) if (visible.has(c.sourceNodeId) && visible.has(c.targetNodeId)) lines.push({ id: c.id, kindId: kindOf(c), a: portAnchor(p, diagramId, c.sourcePortId), b: portAnchor(p, diagramId, c.targetPortId), label: connectionLabel(p, c), extra: 0 });
+  } else {
+    for (const c of Object.values(p.connections).sort((x, y) => (x.id < y.id ? -1 : 1)))
+      if (c.diagramId === diagramId && visible.has(c.sourceNodeId) && visible.has(c.targetNodeId))
+        lines.push({ id: c.id, kindId: kindOf(c), a: portAnchor(p, diagramId, c.sourcePortId), b: portAnchor(p, diagramId, c.targetPortId), label: connectionLabel(p, c), extra: 0 });
+  }
+  for (const line of lines) {
+    const { a, b } = line;
     if (!a || !b) continue;
-    const kindId = c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data';
+    const kindId = line.kindId;
     usedKinds.add(kindId);
     const k = getInterfaceKind(kindId);
     const color = o.theme === 'mono' ? '#000000' : o.theme === 'dark' ? t.edge : (ACCENTS[k.edge.accent] ?? t.edge);
-    const { d, mid } = routePath({ ...a, x: a.x + ox, y: a.y + oy }, { ...b, x: b.x + ox, y: b.y + oy }, shiftRoute(dia.edgeRoutes?.[c.id], ox, oy));
+    const { d, mid } = routePath({ ...a, x: a.x + ox, y: a.y + oy }, { ...b, x: b.x + ox, y: b.y + oy }, shiftRoute(dia.edgeRoutes?.[line.id], ox, oy));
     const attrs = [
       `d="${d}"`,
       `fill="none"`,
       `stroke="${color}"`,
-      `stroke-width="${k.edge.width}"`,
+      `stroke-width="${k.edge.width + line.extra}"`,
       k.edge.dash ? `stroke-dasharray="${k.edge.dash}"` : '',
       k.edge.markerEnd !== 'none' ? `marker-end="${marker(k.edge.markerEnd, color)}"` : '',
       k.edge.markerStart !== 'none' ? `marker-start="${marker(k.edge.markerStart, color)}"` : '',
     ].filter(Boolean);
     edgeParts.push(`<path ${attrs.join(' ')}/>`);
     if (o.showEdgeLabels) {
-      const label = truncate(connectionLabel(p, c), 34);
+      const label = truncate(line.label, 34);
       const w = label.length * 6.1 + 10;
       labelParts.push(
         `<g><rect x="${mid.x - w / 2}" y="${mid.y - 9}" width="${w}" height="18" rx="4" fill="${t.labelBg}" stroke="${t.border}" stroke-width="0.6"/>` +

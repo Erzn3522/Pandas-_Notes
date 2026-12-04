@@ -5,6 +5,7 @@ import { BOUNDARY_SIZE, effectiveLayout, portOffsetY, portRowIndex, portSide } f
 import { connectionLabel, externalPeersOfPort } from '@/domain/interfaces/resolution';
 import { isNodeActiveInProfile } from '@/domain/profiles/profiles';
 import { diagramsForScope, type ExportScope } from '../common';
+import { bundleConnections, bundleLabel } from '@/domain/graph/bundles';
 import { ACCENTS, escapeXml } from '../svg/svg';
 
 /**
@@ -24,9 +25,11 @@ export interface DrawioOptions {
   profileMode: 'all' | 'filter' | 'layers';
   profileId: Id | null;
   theme: 'light' | 'mono';
+  /** One line per component pair instead of one per connection. */
+  bundleParallel: boolean;
 }
 
-export const DEFAULT_DRAWIO_OPTIONS: DrawioOptions = { includeLegend: true, includeMetadata: true, profileMode: 'all', profileId: null, theme: 'light' };
+export const DEFAULT_DRAWIO_OPTIONS: DrawioOptions = { bundleParallel: false, includeLegend: true, includeMetadata: true, profileMode: 'all', profileId: null, theme: 'light' };
 
 const PORT = 8;
 const SHARED_LAYER = '1';
@@ -45,6 +48,7 @@ export const cellId = {
   boundary: (portId: Id) => `b:${portId}`,
   binding: (id: Id) => `bd:${id}`,
   layer: (profileId: Id) => `layer:${profileId}`,
+  bundle: (bundleId: string) => bundleId,
 };
 
 interface PageInfo {
@@ -208,8 +212,22 @@ function page(p: ArchitectureProject, diagramId: Id, o: DrawioOptions, exported:
   const kindsUsed = new Set<string>();
   let connections = 0;
   const routes = dia.edgeRoutes ?? {};
+  const bundled = new Set<Id>();
+  if (o.bundleParallel) {
+    for (const bd of bundleConnections(p, diagramId).bundles) {
+      if (!visible.has(bd.sourceNodeId) || !visible.has(bd.targetNodeId)) continue;
+      bd.connectionIds.forEach((id) => bundled.add(id));
+      const kinds = Object.keys(bd.kinds);
+      kinds.forEach((k) => kindsUsed.add(k));
+      const kindId = kinds.length === 1 ? kinds[0] : 'data';
+      const st = edgeStyle(kindId, o, routes[bd.id]?.style, bd.sourceSide, bd.targetSide).replace(/strokeWidth=([\d.]+)/, (_, w) => `strokeWidth=${Number(w) + 1.2}`);
+      const layer = layerOf(p.nodes[bd.sourceNodeId]?.profileIds.length ? p.nodes[bd.sourceNodeId] : p.nodes[bd.targetNodeId]);
+      cells.push(edgeCell(cellId.bundle(bd.id), bundleLabel(bd, (k) => getInterfaceKind(k).label), st, cellId.node(bd.sourceNodeId), cellId.node(bd.targetNodeId), layer, routes[bd.id]?.points ?? []));
+      connections += bd.connectionIds.length;
+    }
+  }
   for (const c of Object.values(p.connections).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (c.diagramId !== diagramId || !visible.has(c.sourceNodeId) || !visible.has(c.targetNodeId)) continue;
+    if (c.diagramId !== diagramId || !visible.has(c.sourceNodeId) || !visible.has(c.targetNodeId) || bundled.has(c.id)) continue;
     const kindId = c.interfaceId ? (p.interfaces[c.interfaceId]?.kind ?? 'data') : 'data';
     kindsUsed.add(kindId);
     const sp = p.ports[c.sourcePortId];

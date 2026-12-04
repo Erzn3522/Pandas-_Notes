@@ -24,7 +24,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   [`${MOD}+O`, 'Projects'],
   [`${MOD}+B / ${MOD}+I`, 'Toggle left panel / inspector'],
   ['Shift+1 / Shift+2', 'Fit view / zoom to selection'],
-  ['Shift+L', 'Automatic layout'],
+  ['Shift+L / Alt+Shift+L', 'Automatic layout / with port optimization'],
   ['Space + drag, middle mouse, scroll', 'Pan'],
   [`${MOD}+scroll, pinch`, 'Zoom'],
   ['Alt+drag on a connection', 'Add a bend point where grabbed'],
@@ -129,7 +129,7 @@ export function handleKeyDown(e: KeyboardEvent): void {
   }
   if (e.shiftKey && (e.key === '!' || e.code === 'Digit1')) return s.requestFit();
   if (e.shiftKey && (e.key === '@' || e.key === '"' || e.code === 'Digit2')) return s.selection.nodeIds.length ? s.requestFocus(s.selection.nodeIds) : undefined;
-  if (e.shiftKey && key === 'l') return void runAutoLayout();
+  if (e.shiftKey && key === 'l') return void runAutoLayout(e.altKey ? { optimizePorts: true } : {});
   if (e.key === '?') return s.setDialog('shortcuts');
   if (e.key.startsWith('Arrow') && s.selection.nodeIds.length && s.currentDiagramId) {
     e.preventDefault();

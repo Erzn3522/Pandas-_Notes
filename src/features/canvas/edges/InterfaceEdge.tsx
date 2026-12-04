@@ -38,13 +38,13 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
         markerStart={kind.edge.markerStart !== 'none' ? `url(#hae-${kind.edge.markerStart}-${markerColor})` : undefined}
         style={{
           stroke: color,
-          strokeWidth: kind.edge.width + (selected ? 0.6 : 0),
+          strokeWidth: kind.edge.width + (selected ? 0.6 : 0) + (data?.members ? 1.2 : 0),
           strokeDasharray: kind.edge.dash ?? undefined,
           opacity: data?.dimmed ? 0.2 : 1,
         }}
       />
       {data && (
-        <AltBendHitPath d={path} diagramId={data.diagramId} edgeId={data.connectionId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
+        <AltBendHitPath d={path} diagramId={data.diagramId} edgeId={data.connectionId} selectIds={data.members} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
       )}
       {selected && data && (
         <RouteHandles diagramId={data.diagramId} edgeId={data.connectionId} route={data.route} source={{ x: sourceX, y: sourceY }} target={{ x: targetX, y: targetY }} />
@@ -58,10 +58,10 @@ function InterfaceEdgeImpl(props: EdgeProps<Edge<InterfaceEdgeData>>) {
               selected ? 'border-accent text-accent' : data.issue === 'error' ? 'border-danger text-danger' : 'border-border text-text hover:border-border-strong',
             )}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all', opacity: data.dimmed ? 0.25 : 1 }}
-            title={`${kind.label}: ${data.label}`}
+            title={data.members ? `${data.label}:\n${data.tooltip ?? ''}` : `${kind.label}: ${data.label}`}
             onClick={(e) => {
               e.stopPropagation();
-              editor().setSelection({ ...EMPTY_SELECTION, edgeIds: [data.connectionId] });
+              editor().setSelection({ ...EMPTY_SELECTION, edgeIds: data.members ?? [data.connectionId] });
             }}
           >
             {data.issue && <AlertTriangle size={10} className={data.issue === 'error' ? 'text-danger' : 'text-warn'} />}

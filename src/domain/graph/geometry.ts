@@ -82,17 +82,25 @@ const r = (n: number) => Math.round(n * 10) / 10;
 
 type Anchor = { x: number; y: number; side: 'left' | 'right' };
 
-/** Path for a connection honoring a user route (style + waypoints). Returns SVG path and label point. */
-export function routePath(a: Anchor, b: Anchor, route: EdgeRoute | undefined): { d: string; mid: { x: number; y: number } } {
+/**
+ * Control polyline of a routed connection (before smoothing/rounding). Orthogonal routes get
+ * elbows so every segment is horizontal or vertical. When the first/last bend point is level
+ * with its port (as ELK routes are), the line leaves the port directly without an extra stub.
+ */
+export function routePolyline(a: Anchor, b: Anchor, route: EdgeRoute | undefined): Array<{ x: number; y: number }> {
   const style = route?.style ?? 'bezier';
-  const pts = route?.points ?? [];
-  if (style === 'bezier' && pts.length === 0) return bezierPath(a, b);
+  const pts = (route?.points ?? []).map((p) => ({ ...p }));
+  if (style === 'orthogonal' && pts.length) {
+    // Snap tiny rounding offsets so ELK routes meet ports exactly.
+    if (Math.abs(pts[0].y - a.y) <= 2) pts[0].y = a.y;
+    if (Math.abs(pts[pts.length - 1].y - b.y) <= 2) pts[pts.length - 1].y = b.y;
+  }
   const stub = 16;
-  const start = { x: a.x + (a.side === 'right' ? stub : -stub), y: a.y };
-  const end = { x: b.x + (b.side === 'left' ? -stub : stub), y: b.y };
-  let poly: Array<{ x: number; y: number }> = [a, start, ...pts, end, b];
+  const head = pts.length && pts[0].y === a.y && (a.side === 'right' ? pts[0].x > a.x : pts[0].x < a.x) ? [] : [{ x: a.x + (a.side === 'right' ? stub : -stub), y: a.y }];
+  const last = pts[pts.length - 1];
+  const tail = pts.length && last.y === b.y && (b.side === 'left' ? last.x < b.x : last.x > b.x) ? [] : [{ x: b.x + (b.side === 'left' ? -stub : stub), y: b.y }];
+  let poly: Array<{ x: number; y: number }> = [a, ...head, ...pts, ...tail, b];
   if (style === 'orthogonal') {
-    // Insert elbows so every segment is horizontal or vertical (horizontal first).
     const out = [poly[0]];
     for (let i = 1; i < poly.length; i++) {
       const prev = out[out.length - 1];
@@ -102,8 +110,33 @@ export function routePath(a: Anchor, b: Anchor, route: EdgeRoute | undefined): {
     }
     poly = out;
   }
+  return poly;
+}
+
+/** Path for a connection honoring a user route (style + waypoints). Returns SVG path and label point. */
+export function routePath(a: Anchor, b: Anchor, route: EdgeRoute | undefined): { d: string; mid: { x: number; y: number } } {
+  const style = route?.style ?? 'bezier';
+  if (style === 'bezier' && !(route?.points ?? []).length) return bezierPath(a, b);
+  const poly = routePolyline(a, b, route);
   const d = style === 'bezier' ? smoothPath(poly) : roundedPolyline(poly, style === 'orthogonal' ? 8 : 0);
   return { d, mid: polylineMid(poly) };
+}
+
+/** Polyline approximation of a default bezier connection (for measurements). */
+export function bezierPolyline(a: Anchor, b: Anchor, steps = 12): Array<{ x: number; y: number }> {
+  const dist = Math.max(40, Math.abs(b.x - a.x) * 0.5);
+  const c1 = { x: a.side === 'right' ? a.x + dist : a.x - dist, y: a.y };
+  const c2 = { x: b.side === 'left' ? b.x - dist : b.x + dist, y: b.y };
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    out.push({
+      x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+      y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
+    });
+  }
+  return out;
 }
 
 function roundedPolyline(pts: Array<{ x: number; y: number }>, radius: number): string {
@@ -181,4 +214,11 @@ export function pointOnDrawnSegment(a: P2, b: P2, style: EdgeRoute['style'], t =
   const along = (h + v) * t;
   if (along <= h || v === 0) return { x: a.x + Math.sign(b.x - a.x) * Math.min(along, h), y: a.y };
   return { x: b.x, y: a.y + Math.sign(b.y - a.y) * (along - h) };
+}
+
+/** Anchor of a bundle line on a component: middle of the given side. */
+export function bundleAnchor(p: ArchitectureProject, diagramId: Id, nodeId: Id, side: PortSide): { x: number; y: number; side: PortSide } | null {
+  const l = effectiveLayout(p, diagramId, nodeId);
+  if (!l) return null;
+  return { x: side === 'left' ? l.x : l.x + l.width, y: l.y + l.height / 2, side };
 }

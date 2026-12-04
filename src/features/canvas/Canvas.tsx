@@ -43,6 +43,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu';
 import { runAutoLayout } from './autoLayout';
 import { FLUSH_GEOMETRY_EVENT } from './canvasEvents';
 import { useStableItems } from './stableFlow';
+import { bundleConnections, isBundleId } from '@/domain/graph/bundles';
 import { selectAllConnections } from '@/features/inspector/Inspector';
 
 const nodeTypes = { arch: ArchNodeView, boundary: BoundaryNodeView };
@@ -80,8 +81,8 @@ function Flow({ diagramId }: { diagramId: Id }) {
 
   const issueIndex = useMemo(() => indexIssues(project, issues), [project, issues]);
   const { nodes: rawNodes, edges: rawEdges } = useMemo(
-    () => buildFlow(project, diagramId, selection, activeProfileId, issueIndex, { edgeLabels: prefs.edgeLabels }),
-    [project, diagramId, selection, activeProfileId, issueIndex, prefs.edgeLabels],
+    () => buildFlow(project, diagramId, selection, activeProfileId, issueIndex, { edgeLabels: prefs.edgeLabels, bundle: prefs.bundleEdges }),
+    [project, diagramId, selection, activeProfileId, issueIndex, prefs.edgeLabels, prefs.bundleEdges],
   );
   // Keep object identity for unchanged nodes/edges so memoized renderers skip them.
   const nodes = useStableItems(rawNodes);
@@ -160,6 +161,10 @@ function Flow({ diagramId }: { diagramId: Id }) {
         if (isBoundary(c.id)) boundary = c.selected ? boundaryPortOf(c.id) : boundary === boundaryPortOf(c.id) ? null : boundary;
         else if (c.selected) nodeIds.add(c.id);
         else nodeIds.delete(c.id);
+      } else if (isBundleId(c.id)) {
+        // A bundled line stands for all its member connections.
+        const members = bundleConnections(editor().project!, diagramId).bundles.find((b) => b.id === c.id)?.connectionIds ?? [];
+        members.forEach((m) => (c.selected ? edgeIds.add(m) : edgeIds.delete(m)));
       } else if (c.id.startsWith('bind:')) {
         if (c.selected) bindingIds.add(c.id.slice(5));
         else bindingIds.delete(c.id.slice(5));
@@ -321,6 +326,7 @@ function Flow({ diagramId }: { diagramId: Id }) {
           { label: 'Select all', shortcut: 'Ctrl/⌘+A', onSelect: selectAll },
           { label: 'Select all connections', onSelect: selectAllConnections },
           { label: 'Auto layout', icon: <LayoutGrid size={13} />, shortcut: 'Shift+L', onSelect: () => void runAutoLayout() },
+          { label: 'Auto layout + optimize ports', icon: <LayoutGrid size={13} />, shortcut: 'Alt+Shift+L', onSelect: () => void runAutoLayout({ optimizePorts: true }) },
           { label: 'Fit to view', icon: <Maximize size={13} />, shortcut: 'Shift+1', onSelect: () => editor().requestFit() },
         ],
       });
@@ -386,19 +392,26 @@ function Flow({ diagramId }: { diagramId: Id }) {
       return;
     }
     const conn = s.project!.connections[edge.id];
+    const members = isBundleId(edge.id) ? (bundleConnections(s.project!, diagramId).bundles.find((b) => b.id === edge.id)?.connectionIds ?? []) : [edge.id];
     setMenu({
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: 'Inspect connection', onSelect: () => s.setSelection({ ...EMPTY_SELECTION, edgeIds: [edge.id] }) },
+        { label: members.length > 1 ? `Select ${members.length} connections` : 'Inspect connection', onSelect: () => s.setSelection({ ...EMPTY_SELECTION, edgeIds: members }) },
         ...(conn?.interfaceId ? [{ label: 'Inspect interface', onSelect: () => s.navigateToInterface(conn.interfaceId!) }] : []),
         { separator: true, label: '' },
         ...routeMenu(edge.id),
         { separator: true, label: '' },
-        { label: 'Delete connection', danger: true, icon: <Trash2 size={13} />, onSelect: () => s.commit((d) => deleteConnections(d, [edge.id])) },
+        {
+          label: members.length > 1 ? `Delete ${members.length} connections` : 'Delete connection',
+          danger: true,
+          icon: <Trash2 size={13} />,
+          onSelect: () => s.commit((d) => deleteConnections(d, members)),
+        },
       ],
     });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagramId]);
 
   const routeMenu = (edgeId: Id): MenuItem[] => {
     const cur = editor().project!.diagrams[diagramId]?.edgeRoutes?.[edgeId];

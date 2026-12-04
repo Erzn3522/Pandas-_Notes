@@ -176,6 +176,9 @@ function ArchNodeViewImpl({ id, data, selected, width = 200, height = 72 }: Node
         </div>
         {def.showsPorts && (
           <>
+            {/* Anchors for bundled lines (one line per component pair); not user-connectable. */}
+            <Handle id="bundle-l" type="target" position={Position.Left} isConnectable={false} style={{ top: '50%', opacity: 0, pointerEvents: 'none' }} />
+            <Handle id="bundle-r" type="source" position={Position.Right} isConnectable={false} style={{ top: '50%', opacity: 0, pointerEvents: 'none' }} />
             {leftPorts.map((p, i) => (
               <PortRow key={p.id} port={p} index={i} nodeWidth={width} />
             ))}

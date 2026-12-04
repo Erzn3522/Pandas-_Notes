@@ -22,7 +22,8 @@ Status: ✅ done and verified (unit tests and/or browser E2E) · 🟡 implemente
 - ✅ Parameters (TBD, profile overrides), TF editor + tree view + validation
 - ✅ Validation panel (generic + ROS 2 rules) with navigation to the affected entity
 - 🟡 Global search (Ctrl/⌘+K)
-- 🟡 ELK auto layout
+- ✅ ELK auto layout with stored orthogonal routes, optional port optimization, stable flow direction
+- ✅ Parallel-connection bundling (canvas, SVG, draw.io)
 
 ## Performance
 - ✅ Local drag/resize geometry, viewport outside the project, lookup index, stable render objects, memoized edge paths, deferred shared validation

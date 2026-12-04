@@ -60,7 +60,7 @@ function useRouteDrag(diagramId: Id, edgeId: Id, route: EdgeRoute | null) {
  * Invisible wide hit-path over an edge: Alt + press-and-drag anywhere on the line inserts a
  * bend point exactly where it was grabbed and drags it (works for every route style).
  */
-export function AltBendHitPath({ d, diagramId, edgeId, route, source, target, binding = false }: { d: string; diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt; binding?: boolean }) {
+export function AltBendHitPath({ d, diagramId, edgeId, route, source, target, binding = false, selectIds }: { d: string; diagramId: Id; edgeId: Id; route: EdgeRoute | null; source: Pt; target: Pt; binding?: boolean; selectIds?: Id[] }) {
   const rf = useReactFlow();
   const startDrag = useRouteDrag(diagramId, edgeId, route);
   return (
@@ -76,7 +76,7 @@ export function AltBendHitPath({ d, diagramId, edgeId, route, source, target, bi
         const points = route?.points ?? [];
         const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
         const i = bendInsertionIndex([source, ...points, target], at, route?.style ?? 'bezier');
-        editor().setSelection({ edgeIds: binding ? [] : [edgeId], nodeIds: [], bindingIds: binding ? [edgeId] : [], boundaryPortId: null, interfaceId: null });
+        editor().setSelection({ edgeIds: binding ? [] : (selectIds ?? [edgeId]), nodeIds: [], bindingIds: binding ? [edgeId] : [], boundaryPortId: null, interfaceId: null });
         startDrag(e, (p) => [...points.slice(0, i), p, ...points.slice(i)]);
       }}
     />

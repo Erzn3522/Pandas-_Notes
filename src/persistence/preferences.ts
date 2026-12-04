@@ -7,6 +7,8 @@ export interface Preferences {
   snapToGrid: boolean;
   /** Interface labels on connections: auto = when zoomed in or selected. */
   edgeLabels: 'auto' | 'always' | 'never';
+  /** Show parallel connections between the same two components as one line. */
+  bundleEdges: boolean;
 }
 
 const KEY = 'hae.preferences';
@@ -17,6 +19,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   leftTab: 'tree',
   snapToGrid: true,
   edgeLabels: 'auto',
+  bundleEdges: false,
 };
 
 export function loadPreferences(): Preferences {

@@ -77,8 +77,17 @@ Both are optional fields with defaults: older files load unchanged (no schema ve
 when their connection disappears; auto-layout keeps each route's style but drops stale bend points.
 
 ## 8. Layout
-ELK (layered, port-aware) for interactive auto-layout, lazy-loaded (≈1.4 MB). A small deterministic
-layered layout is used for seeded data so tests stay synchronous.
+ELK (layered, port-aware, **orthogonal edge routing**) for interactive auto-layout, lazy-loaded.
+ELK's routes are stored as `edgeRoutes` (style `orthogonal` + bend points), so the canvas, SVG and
+draw.io all draw the same paths. Optional port optimization runs a first ELK pass with free ports,
+applies the chosen sides/order, then routes against the real port geometry. Cycle breaking follows
+a producer-first node order so repeated runs keep a stable left-to-right flow. In bundle mode the
+components are arranged with the real connections first, then bundles are routed with interactive
+layering. On the example's root level crossings drop from 103 (positions only) to 22 (routes + port
+optimization) and 4 (with bundling). A small deterministic layered layout is used for seeded data.
+
+Bundles (`domain/graph/bundles.ts`) are a derived view: connections between the same ordered pair of
+components are drawn as one line; the model is unchanged and selecting the line selects its members.
 
 ## 9. Migrations
 `domain/schemas/migrations.ts`: raw-JSON step functions `N → N+1`. Newer-than-supported files are

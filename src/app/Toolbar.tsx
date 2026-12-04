@@ -16,6 +16,8 @@ import {
   Save,
   Search,
   Sun,
+  ChevronDown,
+  Combine,
   Tag,
   Tags,
   Undo2,
@@ -27,8 +29,11 @@ import { useValidation } from '@/state/useDerived';
 import { saveNow } from '@/state/projectService';
 import { runAutoLayout } from '@/features/canvas/autoLayout';
 import { MOD } from './shortcuts';
+import { useState } from 'react';
+import { ContextMenu } from '@/features/canvas/ContextMenu';
 
 export function Toolbar() {
+  const [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number } | null>(null);
   const project = useEditor((s) => s.project)!;
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
@@ -73,8 +78,33 @@ export function Toolbar() {
         <Redo2 size={15} />
       </IconButton>
       <div className="mx-1 h-5 w-px bg-border" />
-      <IconButton label="Auto layout (ELK)" shortcut="Shift+L" onClick={() => void runAutoLayout()}>
+      <IconButton
+        label="Auto layout (ELK) — click for options"
+        shortcut="Shift+L"
+        onClick={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setLayoutMenu({ x: r.left, y: r.bottom + 4 });
+        }}
+      >
         <LayoutGrid size={15} />
+        <ChevronDown size={10} className="-ml-0.5" />
+      </IconButton>
+      {layoutMenu && (
+        <ContextMenu
+          {...layoutMenu}
+          onClose={() => setLayoutMenu(null)}
+          items={[
+            { label: 'Auto layout', shortcut: 'Shift+L', onSelect: () => void runAutoLayout() },
+            { label: 'Auto layout + optimize ports', shortcut: 'Alt+Shift+L', onSelect: () => void runAutoLayout({ optimizePorts: true }) },
+          ]}
+        />
+      )}
+      <IconButton
+        label={prefs.bundleEdges ? 'Show every connection separately' : 'Bundle parallel connections (one line per component pair)'}
+        active={prefs.bundleEdges}
+        onClick={() => editor().updatePrefs({ bundleEdges: !prefs.bundleEdges })}
+      >
+        <Combine size={15} />
       </IconButton>
       <IconButton label="Fit to view" shortcut="Shift+1" onClick={() => editor().requestFit()}>
         <Maximize size={15} />

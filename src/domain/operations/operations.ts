@@ -249,7 +249,13 @@ export function setEdgeRoute(d: P, diagramId: Id, edgeId: Id, route: EdgeRoute |
 /** Remove routes of edges that no longer exist (called after deletions). */
 function pruneRoutes(d: P): void {
   for (const dia of Object.values(d.diagrams)) {
-    for (const id of Object.keys(dia.edgeRoutes ?? {})) if (!d.connections[id] && !d.boundaryBindings[id]) delete dia.edgeRoutes[id];
+    for (const id of Object.keys(dia.edgeRoutes ?? {})) {
+      if (d.connections[id] || d.boundaryBindings[id]) continue;
+      // Bundle routes (bundle:<src>:<tgt>) live as long as both components stay in this diagram.
+      const bundle = id.startsWith('bundle:') ? id.slice(7).split(':') : null;
+      if (bundle && bundle.every((n) => d.nodes[n]?.diagramId === dia.id)) continue;
+      delete dia.edgeRoutes[id];
+    }
     for (const id of Object.keys(dia.portSides ?? {})) if (!d.ports[id]) delete dia.portSides[id];
   }
 }
